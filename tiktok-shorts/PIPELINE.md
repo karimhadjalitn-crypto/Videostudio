@@ -88,8 +88,8 @@ Das Skript meldet Fehler und lässt nichts still durch.
 |---|---|---|---|
 | 0 | Bestehende Pipeline lesen, Rechner prüfen, Annahmen, Test-Shot (5 s) mit Renderzeit | Test-Shot zeigt Tiefe, Licht, Kamerafahrt, Figur mit Handlung und Ausdruckswechsel | **Teilweise.** Renderzeit gemessen. Kamera und Ausdruckswechsel funktionieren. Tiefe und Licht schwach, keine Handlung. Kriterium nicht erfüllt |
 | 1 | Referenzanalyse | Analyse dokumentiert, mit Stilmerkmalen und Dramaturgie | **Teilweise.** Kontaktbögen über alle 65 s gesichtet. Schnittzahl, Lautheit und Ton nicht gemessen |
-| 2 | Figuren-Rig mit Emotions-Set und 8 Basis-Animationen | Kontaktbogen mit 6 verschiedenen Figuren und 8 Ausdrücken, keine Klone | **Offen.** Wartet auf Entscheidung zu Assets (siehe 7.1) |
-| 3 | 2 Environments mit Licht- und Kamera-Presets | Derselbe Raum mit 3 Kameras und 2 Lichtstimmungen wirkt deutlich verschieden | **Offen** |
+| 2 | Figuren-Rig mit Emotions-Set und 8 Basis-Animationen | Kontaktbogen mit 6 verschiedenen Figuren und 8 Ausdrücken, keine Klone | **Technisch erfüllt (Standbild).** `src/rig/`: 6 Figuren, 8 Ausdrücke, 8 Animationen als Posen. Bekannt: Denken-Pose erreicht das Kinn nicht (keine Arm-IK). Wie gut die Figuren aussehen, beurteilt der Nutzer |
+| 3 | 2 Environments mit Licht- und Kamera-Presets | Derselbe Raum mit 3 Kameras und 2 Lichtstimmungen wirkt deutlich verschieden | **Teilweise.** `src/env/Lesezimmer.tsx`: 1 Raum aus CC0-Assets, 3 Kameras und 2 Lichtstimmungen (6 Standbilder, Kamera-Vorzeichen korrigiert). Nur 1 Environment statt 2. Wände sind Ebenen ohne Decke |
 | 4 | Shotlist-Format, Shot-Cache, Concat und Audio, QA-Skript, Story-Bauplan als Vorlage | Änderung an einem Shot rendert nur diesen (Log-Beweis). QA findet absichtlich eingebaute Fehler | **Offen** |
 | 5 | Test-Video 15 bis 20 s mit Hook, einem Eskalations-Beat und Reveal | Kontaktbogen und Standbilder an den Nutzer. Volles Video erst nach Freigabe | **Offen, nur nach ausdrücklicher Freigabe** |
 | 6 | Abnahme durch unabhängige Prüfung der technischen Checkliste (Abschnitt 4) | Keine offenen technischen Mängel | **Offen.** Inhaltliche Abnahme macht der Nutzer |
@@ -108,7 +108,7 @@ Der Bauplan ist eine Vorlage. Inhaltlich entscheidet der Nutzer.
 
 ## 7. Offene Entscheidungen
 
-1. **Assets.** Umgebungen prozedural bauen (kostenlos, wahrscheinlich unter Referenzniveau) oder kostenlose CC0-3D-Pakete einbinden (z. B. Kenney, Lizenz vorher prüfen). Empfehlung: CC0 für Umgebungen und Props, Rig für Figuren selbst.
+1. **Assets. Entschieden am 2026-12-11:** CC0 für Umgebungen und Props, Rig für Figuren selbst. Umgesetzt mit dem npm-Paket `fitout-assets` 1.2.0 (Poly Haven, CC0 1.0), Details in `LICENSES.md`. Draußen-Umgebungen (Wald, Schnee, Straße) fehlen im Paket und sind offen.
 2. **Länge und Stimme.** Skript kürzen (152 bis 174 Wörter) und neu einsprechen (ElevenLabs-Credits, Budget 0 €, braucht Freigabe). Oder die bestehende Stimme auf 61 bis 70 s beschleunigen (ändert die Stimme, widerspricht "nicht anfassen").
 3. **Ambient.** Die Drone ersetzen (Empfehlung) oder als Hintergrund akzeptieren.
 4. **ElevenLabs-Lizenz.** Kommerzielle Nutzung im Plan des Nutzers ist nicht geprüft.
