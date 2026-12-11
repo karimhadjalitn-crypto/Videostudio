@@ -10,6 +10,7 @@ export type FigureOpts = {
   crown?: boolean;
   armor?: string;
   age?: 'young' | 'adult';
+  expr?: 'neutral' | 'grin';
 };
 
 const INK = '#1a1020';
@@ -115,20 +116,37 @@ export function drawFigure(ctx: CanvasRenderingContext2D, o: FigureOpts) {
     ctx.stroke();
   }
 
-  // face: eyes, brows, mouth
+  // face: eyes, brows, mouth. expr picks a pose; default 'neutral' is the original face.
+  const expr = o.expr ?? 'neutral';
   ctx.fillStyle = INK;
   ctx.beginPath(); ctx.arc(cx - 22, cy - 2, 6, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(cx + 22, cy - 2, 6, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = INK;
   ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.moveTo(cx - 32, cy - 16); ctx.lineTo(cx - 12, cy - 12);
-  ctx.moveTo(cx + 32, cy - 16); ctx.lineTo(cx + 12, cy - 12);
+  if (expr === 'grin') {
+    // raised brows
+    ctx.moveTo(cx - 32, cy - 19); ctx.lineTo(cx - 12, cy - 16);
+    ctx.moveTo(cx + 32, cy - 19); ctx.lineTo(cx + 12, cy - 16);
+  } else {
+    ctx.moveTo(cx - 32, cy - 16); ctx.lineTo(cx - 12, cy - 12);
+    ctx.moveTo(cx + 32, cy - 16); ctx.lineTo(cx + 12, cy - 12);
+  }
   ctx.stroke();
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(cx, cy + 26, 10, 0.15 * Math.PI, 0.85 * Math.PI);
-  ctx.stroke();
+  if (expr === 'grin') {
+    // open grin: filled half-moon
+    ctx.beginPath();
+    ctx.moveTo(cx - 18, cy + 20);
+    ctx.quadraticCurveTo(cx, cy + 50, cx + 18, cy + 20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy + 26, 10, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  }
 }
 
 export function makeFigureCanvas(o: FigureOpts): HTMLCanvasElement {
