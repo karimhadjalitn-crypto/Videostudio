@@ -10,6 +10,13 @@ Dieses Dokument ist die Quelle für alle Figuren und Videos. Neue Feedback-Punkt
 - **Gescheite Kleidung** statt Blockkörper: Mantel oder Jacke mit Ärmeln, Hose, Schuhe, Kragen, Gürtel.
 - Körperform B aus Phase 2 ist damit verworfen. Der Stickman ersetzt sie.
 
+## Stil-Ziel (2026-12-11, zwei neue Referenzvideos)
+
+- Ziel: **genau diesen Stil**. Der Nutzer legt wert auf: Emotionen, Details, Hintergrundanimationen, passende Kleidung der Figuren, viele Dinge im Hintergrund, Bilder, die alles ausfüllen, realistischere Figuren und Animationsart. Messwerte und Beobachtungen stehen in `library/style-refs.md`.
+- Stil übernehmen, nicht Figuren, Geschichten, Einstellungen oder Namen aus den Referenzen.
+- Untertitel bleiben (Look aus dem ersten Video).
+- Offen, vom Nutzer zu entscheiden: 60 fps wie in den Referenzen oder 30 fps wie bisher.
+
 ## Ausstehend
 
 - Referenzvideos vom Nutzer (kommen nach). Dann Stil- und Bewegungsziele daraus ableiten. Bis dahin keine Stil-Entscheidung über das Gesagte hinaus.
