@@ -21,8 +21,8 @@ export function stoneTexture(base: string, seed = 1, cols = 6, rows = 10): Canva
       const tone = 0.9 + rnd() * 0.18;
       g.fillStyle = `rgba(${Math.round(255 * tone)},${Math.round(240 * tone)},${Math.round(220 * tone)},0.10)`;
       g.fillRect(x + 2, y + 2, cw - 4, ch - 4);
-      g.strokeStyle = 'rgba(40,25,15,0.55)';
-      g.lineWidth = 4;
+      g.strokeStyle = 'rgba(40,25,15,0.28)';
+      g.lineWidth = 3;
       g.strokeRect(x + 2, y + 2, cw - 4, ch - 4);
     }
   }

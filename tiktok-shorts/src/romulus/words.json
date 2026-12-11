@@ -1,0 +1,976 @@
+{
+ "approximate": true,
+ "method": "silence-based sentence spans + length-weighted words",
+ "words": [
+  {
+   "word": "The",
+   "start": 0.0,
+   "end": 0.236
+  },
+  {
+   "word": "last",
+   "start": 0.236,
+   "end": 0.55
+  },
+  {
+   "word": "emperor",
+   "start": 0.55,
+   "end": 1.1
+  },
+  {
+   "word": "of",
+   "start": 1.1,
+   "end": 1.257
+  },
+  {
+   "word": "the",
+   "start": 1.257,
+   "end": 1.492
+  },
+  {
+   "word": "Western",
+   "start": 1.492,
+   "end": 2.042
+  },
+  {
+   "word": "Roman",
+   "start": 2.042,
+   "end": 2.435
+  },
+  {
+   "word": "Empire",
+   "start": 2.435,
+   "end": 2.906
+  },
+  {
+   "word": "was",
+   "start": 2.906,
+   "end": 3.141
+  },
+  {
+   "word": "a",
+   "start": 3.141,
+   "end": 3.22
+  },
+  {
+   "word": "teenager,",
+   "start": 3.22,
+   "end": 3.911
+  },
+  {
+   "word": "and",
+   "start": 3.911,
+   "end": 4.147
+  },
+  {
+   "word": "he",
+   "start": 4.147,
+   "end": 4.304
+  },
+  {
+   "word": "got",
+   "start": 4.304,
+   "end": 4.539
+  },
+  {
+   "word": "a",
+   "start": 4.539,
+   "end": 4.618
+  },
+  {
+   "word": "villa",
+   "start": 4.618,
+   "end": 5.011
+  },
+  {
+   "word": "for",
+   "start": 5.011,
+   "end": 5.246
+  },
+  {
+   "word": "his",
+   "start": 5.246,
+   "end": 5.482
+  },
+  {
+   "word": "retirement.",
+   "start": 5.482,
+   "end": 6.33
+  },
+  {
+   "word": "It",
+   "start": 6.82,
+   "end": 7.025
+  },
+  {
+   "word": "is",
+   "start": 7.025,
+   "end": 7.231
+  },
+  {
+   "word": "the",
+   "start": 7.231,
+   "end": 7.539
+  },
+  {
+   "word": "year",
+   "start": 7.539,
+   "end": 7.95
+  },
+  {
+   "word": "476,",
+   "start": 7.95,
+   "end": 8.135
+  },
+  {
+   "word": "in",
+   "start": 8.135,
+   "end": 8.341
+  },
+  {
+   "word": "Ravenna,",
+   "start": 8.341,
+   "end": 9.142
+  },
+  {
+   "word": "in",
+   "start": 9.142,
+   "end": 9.347
+  },
+  {
+   "word": "what",
+   "start": 9.347,
+   "end": 9.758
+  },
+  {
+   "word": "is",
+   "start": 9.758,
+   "end": 9.964
+  },
+  {
+   "word": "now",
+   "start": 9.964,
+   "end": 10.272
+  },
+  {
+   "word": "northern",
+   "start": 10.272,
+   "end": 11.094
+  },
+  {
+   "word": "Italy.",
+   "start": 11.094,
+   "end": 11.69
+  },
+  {
+   "word": "For",
+   "start": 12.32,
+   "end": 12.552
+  },
+  {
+   "word": "five",
+   "start": 12.552,
+   "end": 12.862
+  },
+  {
+   "word": "centuries,",
+   "start": 12.862,
+   "end": 13.62
+  },
+  {
+   "word": "Rome",
+   "start": 13.62,
+   "end": 13.929
+  },
+  {
+   "word": "has",
+   "start": 13.929,
+   "end": 14.162
+  },
+  {
+   "word": "ruled",
+   "start": 14.162,
+   "end": 14.548
+  },
+  {
+   "word": "the",
+   "start": 14.548,
+   "end": 14.781
+  },
+  {
+   "word": "western",
+   "start": 14.781,
+   "end": 15.322
+  },
+  {
+   "word": "Mediterranean.",
+   "start": 15.322,
+   "end": 16.39
+  },
+  {
+   "word": "Its",
+   "start": 16.82,
+   "end": 17.059
+  },
+  {
+   "word": "army",
+   "start": 17.059,
+   "end": 17.377
+  },
+  {
+   "word": "is",
+   "start": 17.377,
+   "end": 17.536
+  },
+  {
+   "word": "mostly",
+   "start": 17.536,
+   "end": 18.013
+  },
+  {
+   "word": "Germanic",
+   "start": 18.013,
+   "end": 18.65
+  },
+  {
+   "word": "soldiers.",
+   "start": 18.65,
+   "end": 19.35
+  },
+  {
+   "word": "They",
+   "start": 19.76,
+   "end": 20.033
+  },
+  {
+   "word": "were",
+   "start": 20.033,
+   "end": 20.305
+  },
+  {
+   "word": "promised",
+   "start": 20.305,
+   "end": 20.851
+  },
+  {
+   "word": "land",
+   "start": 20.851,
+   "end": 21.123
+  },
+  {
+   "word": "in",
+   "start": 21.123,
+   "end": 21.26
+  },
+  {
+   "word": "Italy,",
+   "start": 21.26,
+   "end": 21.655
+  },
+  {
+   "word": "and",
+   "start": 21.655,
+   "end": 21.859
+  },
+  {
+   "word": "they",
+   "start": 21.859,
+   "end": 22.132
+  },
+  {
+   "word": "want",
+   "start": 22.132,
+   "end": 22.405
+  },
+  {
+   "word": "it",
+   "start": 22.405,
+   "end": 22.541
+  },
+  {
+   "word": "now.",
+   "start": 22.541,
+   "end": 22.8
+  },
+  {
+   "word": "Their",
+   "start": 23.3,
+   "end": 23.677
+  },
+  {
+   "word": "commander,",
+   "start": 23.677,
+   "end": 24.416
+  },
+  {
+   "word": "Odoacer,",
+   "start": 24.416,
+   "end": 25.004
+  },
+  {
+   "word": "marches",
+   "start": 25.004,
+   "end": 25.531
+  },
+  {
+   "word": "on",
+   "start": 25.531,
+   "end": 25.682
+  },
+  {
+   "word": "the",
+   "start": 25.682,
+   "end": 25.908
+  },
+  {
+   "word": "city.",
+   "start": 25.908,
+   "end": 26.27
+  },
+  {
+   "word": "The",
+   "start": 26.85,
+   "end": 27.116
+  },
+  {
+   "word": "emperor's",
+   "start": 27.116,
+   "end": 27.824
+  },
+  {
+   "word": "father,",
+   "start": 27.824,
+   "end": 28.427
+  },
+  {
+   "word": "Orestes,",
+   "start": 28.427,
+   "end": 29.118
+  },
+  {
+   "word": "says",
+   "start": 29.118,
+   "end": 29.472
+  },
+  {
+   "word": "no.",
+   "start": 29.472,
+   "end": 29.72
+  },
+  {
+   "word": "On",
+   "start": 30.26,
+   "end": 30.408
+  },
+  {
+   "word": "the",
+   "start": 30.408,
+   "end": 30.631
+  },
+  {
+   "word": "fourth",
+   "start": 30.631,
+   "end": 31.076
+  },
+  {
+   "word": "of",
+   "start": 31.076,
+   "end": 31.224
+  },
+  {
+   "word": "September,",
+   "start": 31.224,
+   "end": 31.951
+  },
+  {
+   "word": "the",
+   "start": 31.951,
+   "end": 32.173
+  },
+  {
+   "word": "city",
+   "start": 32.173,
+   "end": 32.47
+  },
+  {
+   "word": "falls.",
+   "start": 32.47,
+   "end": 32.9
+  },
+  {
+   "word": "The",
+   "start": 33.37,
+   "end": 33.612
+  },
+  {
+   "word": "emperor,",
+   "start": 33.612,
+   "end": 34.243
+  },
+  {
+   "word": "a",
+   "start": 34.243,
+   "end": 34.324
+  },
+  {
+   "word": "teenager",
+   "start": 34.324,
+   "end": 34.97
+  },
+  {
+   "word": "named",
+   "start": 34.97,
+   "end": 35.374
+  },
+  {
+   "word": "Romulus",
+   "start": 35.374,
+   "end": 35.94
+  },
+  {
+   "word": "Augustulus,",
+   "start": 35.94,
+   "end": 36.813
+  },
+  {
+   "word": "gives",
+   "start": 36.813,
+   "end": 37.217
+  },
+  {
+   "word": "up",
+   "start": 37.217,
+   "end": 37.379
+  },
+  {
+   "word": "his",
+   "start": 37.379,
+   "end": 37.621
+  },
+  {
+   "word": "crown.",
+   "start": 37.621,
+   "end": 38.09
+  },
+  {
+   "word": "Luckily,",
+   "start": 38.62,
+   "end": 39.299
+  },
+  {
+   "word": "Odoacer",
+   "start": 39.299,
+   "end": 39.909
+  },
+  {
+   "word": "spares",
+   "start": 39.909,
+   "end": 40.431
+  },
+  {
+   "word": "his",
+   "start": 40.431,
+   "end": 40.692
+  },
+  {
+   "word": "life.",
+   "start": 40.692,
+   "end": 41.11
+  },
+  {
+   "word": "Unluckily,",
+   "start": 41.67,
+   "end": 42.444
+  },
+  {
+   "word": "Odoacer",
+   "start": 42.444,
+   "end": 42.996
+  },
+  {
+   "word": "does",
+   "start": 42.996,
+   "end": 43.312
+  },
+  {
+   "word": "not",
+   "start": 43.312,
+   "end": 43.549
+  },
+  {
+   "word": "want",
+   "start": 43.549,
+   "end": 43.865
+  },
+  {
+   "word": "the",
+   "start": 43.865,
+   "end": 44.102
+  },
+  {
+   "word": "title",
+   "start": 44.102,
+   "end": 44.496
+  },
+  {
+   "word": "of",
+   "start": 44.496,
+   "end": 44.654
+  },
+  {
+   "word": "emperor.",
+   "start": 44.654,
+   "end": 45.27
+  },
+  {
+   "word": "He",
+   "start": 45.69,
+   "end": 45.839
+  },
+  {
+   "word": "sends",
+   "start": 45.839,
+   "end": 46.213
+  },
+  {
+   "word": "the",
+   "start": 46.213,
+   "end": 46.437
+  },
+  {
+   "word": "crown",
+   "start": 46.437,
+   "end": 46.81
+  },
+  {
+   "word": "jewels",
+   "start": 46.81,
+   "end": 47.258
+  },
+  {
+   "word": "to",
+   "start": 47.258,
+   "end": 47.407
+  },
+  {
+   "word": "Constantinople,",
+   "start": 47.407,
+   "end": 48.512
+  },
+  {
+   "word": "and",
+   "start": 48.512,
+   "end": 48.736
+  },
+  {
+   "word": "he",
+   "start": 48.736,
+   "end": 48.886
+  },
+  {
+   "word": "rules",
+   "start": 48.886,
+   "end": 49.259
+  },
+  {
+   "word": "Italy",
+   "start": 49.259,
+   "end": 49.632
+  },
+  {
+   "word": "as",
+   "start": 49.632,
+   "end": 49.782
+  },
+  {
+   "word": "king.",
+   "start": 49.782,
+   "end": 50.14
+  },
+  {
+   "word": "Think",
+   "start": 50.73,
+   "end": 51.081
+  },
+  {
+   "word": "of",
+   "start": 51.081,
+   "end": 51.221
+  },
+  {
+   "word": "it",
+   "start": 51.221,
+   "end": 51.362
+  },
+  {
+   "word": "like",
+   "start": 51.362,
+   "end": 51.643
+  },
+  {
+   "word": "a",
+   "start": 51.643,
+   "end": 51.713
+  },
+  {
+   "word": "company",
+   "start": 51.713,
+   "end": 52.204
+  },
+  {
+   "word": "where",
+   "start": 52.204,
+   "end": 52.555
+  },
+  {
+   "word": "the",
+   "start": 52.555,
+   "end": 52.766
+  },
+  {
+   "word": "last",
+   "start": 52.766,
+   "end": 53.047
+  },
+  {
+   "word": "manager",
+   "start": 53.047,
+   "end": 53.538
+  },
+  {
+   "word": "gets",
+   "start": 53.538,
+   "end": 53.819
+  },
+  {
+   "word": "fired,",
+   "start": 53.819,
+   "end": 54.226
+  },
+  {
+   "word": "and",
+   "start": 54.226,
+   "end": 54.437
+  },
+  {
+   "word": "nobody",
+   "start": 54.437,
+   "end": 54.858
+  },
+  {
+   "word": "notices",
+   "start": 54.858,
+   "end": 55.35
+  },
+  {
+   "word": "the",
+   "start": 55.35,
+   "end": 55.56
+  },
+  {
+   "word": "staff",
+   "start": 55.56,
+   "end": 55.911
+  },
+  {
+   "word": "left",
+   "start": 55.911,
+   "end": 56.192
+  },
+  {
+   "word": "years",
+   "start": 56.192,
+   "end": 56.543
+  },
+  {
+   "word": "ago.",
+   "start": 56.543,
+   "end": 56.81
+  },
+  {
+   "word": "An",
+   "start": 57.5,
+   "end": 57.67
+  },
+  {
+   "word": "empire",
+   "start": 57.67,
+   "end": 58.179
+  },
+  {
+   "word": "does",
+   "start": 58.179,
+   "end": 58.519
+  },
+  {
+   "word": "not",
+   "start": 58.519,
+   "end": 58.773
+  },
+  {
+   "word": "fall",
+   "start": 58.773,
+   "end": 59.113
+  },
+  {
+   "word": "in",
+   "start": 59.113,
+   "end": 59.283
+  },
+  {
+   "word": "one",
+   "start": 59.283,
+   "end": 59.537
+  },
+  {
+   "word": "day.",
+   "start": 59.537,
+   "end": 59.86
+  },
+  {
+   "word": "It",
+   "start": 60.25,
+   "end": 60.385
+  },
+  {
+   "word": "falls",
+   "start": 60.385,
+   "end": 60.724
+  },
+  {
+   "word": "when",
+   "start": 60.724,
+   "end": 60.995
+  },
+  {
+   "word": "the",
+   "start": 60.995,
+   "end": 61.198
+  },
+  {
+   "word": "people",
+   "start": 61.198,
+   "end": 61.605
+  },
+  {
+   "word": "holding",
+   "start": 61.605,
+   "end": 62.079
+  },
+  {
+   "word": "it",
+   "start": 62.079,
+   "end": 62.214
+  },
+  {
+   "word": "up",
+   "start": 62.214,
+   "end": 62.35
+  },
+  {
+   "word": "have",
+   "start": 62.35,
+   "end": 62.621
+  },
+  {
+   "word": "already",
+   "start": 62.621,
+   "end": 63.095
+  },
+  {
+   "word": "gone.",
+   "start": 63.095,
+   "end": 63.42
+  },
+  {
+   "word": "There",
+   "start": 63.93,
+   "end": 64.26
+  },
+  {
+   "word": "is",
+   "start": 64.26,
+   "end": 64.393
+  },
+  {
+   "word": "no",
+   "start": 64.393,
+   "end": 64.525
+  },
+  {
+   "word": "emperor",
+   "start": 64.525,
+   "end": 64.987
+  },
+  {
+   "word": "in",
+   "start": 64.987,
+   "end": 65.12
+  },
+  {
+   "word": "the",
+   "start": 65.12,
+   "end": 65.318
+  },
+  {
+   "word": "West",
+   "start": 65.318,
+   "end": 65.582
+  },
+  {
+   "word": "after",
+   "start": 65.582,
+   "end": 65.913
+  },
+  {
+   "word": "that.",
+   "start": 65.913,
+   "end": 66.23
+  },
+  {
+   "word": "The",
+   "start": 66.73,
+   "end": 66.948
+  },
+  {
+   "word": "Eastern",
+   "start": 66.948,
+   "end": 67.458
+  },
+  {
+   "word": "Roman",
+   "start": 67.458,
+   "end": 67.822
+  },
+  {
+   "word": "Empire",
+   "start": 67.822,
+   "end": 68.259
+  },
+  {
+   "word": "goes",
+   "start": 68.259,
+   "end": 68.55
+  },
+  {
+   "word": "on",
+   "start": 68.55,
+   "end": 68.696
+  },
+  {
+   "word": "in",
+   "start": 68.696,
+   "end": 68.841
+  },
+  {
+   "word": "Constantinople",
+   "start": 68.841,
+   "end": 69.86
+  },
+  {
+   "word": "for",
+   "start": 69.86,
+   "end": 70.079
+  },
+  {
+   "word": "almost",
+   "start": 70.079,
+   "end": 70.516
+  },
+  {
+   "word": "another",
+   "start": 70.516,
+   "end": 71.025
+  },
+  {
+   "word": "thousand",
+   "start": 71.025,
+   "end": 71.608
+  },
+  {
+   "word": "years.",
+   "start": 71.608,
+   "end": 72.03
+  },
+  {
+   "word": "And",
+   "start": 72.5,
+   "end": 72.714
+  },
+  {
+   "word": "Romulus?",
+   "start": 72.714,
+   "end": 73.27
+  },
+  {
+   "word": "He",
+   "start": 73.68,
+   "end": 73.813
+  },
+  {
+   "word": "gets",
+   "start": 73.813,
+   "end": 74.079
+  },
+  {
+   "word": "his",
+   "start": 74.079,
+   "end": 74.279
+  },
+  {
+   "word": "villa",
+   "start": 74.279,
+   "end": 74.611
+  },
+  {
+   "word": "in",
+   "start": 74.611,
+   "end": 74.745
+  },
+  {
+   "word": "Campania.",
+   "start": 74.745,
+   "end": 75.33
+  },
+  {
+   "word": "Nobody",
+   "start": 75.76,
+   "end": 76.173
+  },
+  {
+   "word": "knows",
+   "start": 76.173,
+   "end": 76.518
+  },
+  {
+   "word": "for",
+   "start": 76.518,
+   "end": 76.724
+  },
+  {
+   "word": "sure",
+   "start": 76.724,
+   "end": 77.0
+  },
+  {
+   "word": "what",
+   "start": 77.0,
+   "end": 77.275
+  },
+  {
+   "word": "else",
+   "start": 77.275,
+   "end": 77.551
+  },
+  {
+   "word": "he",
+   "start": 77.551,
+   "end": 77.688
+  },
+  {
+   "word": "got.",
+   "start": 77.688,
+   "end": 77.95
+  }
+ ]
+}
