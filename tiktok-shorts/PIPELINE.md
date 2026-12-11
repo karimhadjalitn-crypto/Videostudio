@@ -90,7 +90,7 @@ Das Skript meldet Fehler und lässt nichts still durch.
 | 1 | Referenzanalyse | Analyse dokumentiert, mit Stilmerkmalen und Dramaturgie | **Teilweise.** Kontaktbögen über alle 65 s gesichtet. Schnittzahl, Lautheit und Ton nicht gemessen |
 | 2 | Figuren-Rig mit Emotions-Set und 8 Basis-Animationen | Kontaktbogen mit 6 verschiedenen Figuren und 8 Ausdrücken, keine Klone | **Technisch erfüllt (Standbild).** `src/rig/`: 6 Figuren, 8 Ausdrücke, 8 Animationen als Posen. Bekannt: Denken-Pose erreicht das Kinn nicht (keine Arm-IK). Wie gut die Figuren aussehen, beurteilt der Nutzer |
 | 3 | 2 Environments mit Licht- und Kamera-Presets | Derselbe Raum mit 3 Kameras und 2 Lichtstimmungen wirkt deutlich verschieden | **Teilweise.** `src/env/Lesezimmer.tsx`: 1 Raum aus CC0-Assets, 3 Kameras und 2 Lichtstimmungen (6 Standbilder, Kamera-Vorzeichen korrigiert). Nur 1 Environment statt 2. Wände sind Ebenen ohne Decke |
-| 4 | Shotlist-Format, Shot-Cache, Concat und Audio, QA-Skript, Story-Bauplan als Vorlage | Änderung an einem Shot rendert nur diesen (Log-Beweis). QA findet absichtlich eingebaute Fehler | **Offen** |
+| 4 | Shotlist-Format, Shot-Cache, Concat und Audio, QA-Skript, Story-Bauplan als Vorlage | Änderung an einem Shot rendert nur diesen (Log-Beweis). QA findet absichtlich eingebaute Fehler | **Technisch erfüllt ohne Render.** `projects/test-pipeline/shotlist.json` (Demo, keine Story), `tools/shots.mjs` (plan/mark/concat), `tools/qa.mjs`. Test: QA findet 7 absichtliche Fehler und die Schnittgrenze (9 > 8). Cache: nach Änderung an s02 rendert nur s02. Concat mit Audio auf synthetischen Testclips geprüft (nicht gerendert, nicht verschickt). Echte Shot-Renders kommen erst mit Freigabe für Phase 5 |
 | 5 | Test-Video 15 bis 20 s mit Hook, einem Eskalations-Beat und Reveal | Kontaktbogen und Standbilder an den Nutzer. Volles Video erst nach Freigabe | **Offen, nur nach ausdrücklicher Freigabe** |
 | 6 | Abnahme durch unabhängige Prüfung der technischen Checkliste (Abschnitt 4) | Keine offenen technischen Mängel | **Offen.** Inhaltliche Abnahme macht der Nutzer |
 
@@ -126,3 +126,24 @@ Standbild (ohne Freigabe erlaubt, aber nur zum Prüfen):
 ```bash
 npx remotion still src/index.ts Shot5 out/test/still_60.png --frame=60 --browser-executable=/opt/pw-browsers/chromium
 ```
+
+## 9. Werkzeuge und Skills
+
+**Werkzeuge im Repo**
+- `tools/shots.mjs plan <projectDir>`: zeigt je Shot `cached` oder `render`. Hash aus Shot-Eintrag und Render-Code. Ändert sich der Render-Code, werden alle Shots neu gerendert.
+- `tools/shots.mjs mark <projectDir> <id...>`: trägt einen gerenderten Shot in `shots/manifest.json` ein.
+- `tools/shots.mjs concat <projectDir> <out.mp4> [audio]`: concat mit `-c copy`, dann Audio mit `-c:v copy`. Temporäre Dateien werden erst nach Exit-Code 0 umbenannt.
+- `tools/qa.mjs <shotlist.json> [--final]`: technische QA auf dem Plan (Länge, Kamera, Figuren, Schnitte, Umgebungen, Info-Zeilen). Exit-Code 1 bei Fehlern.
+
+**Skills, die für dieses Projekt mitgenommen werden**
+- `cartoon-3d-short`: nur die Handwerksregeln (Kamera-Halte mit Push-in, zwei Seile bei Schaukeln, Requisiten nicht zu nah an der Linse, Tinte als eigener Durchgang, flache Halte nicht als Standbild). Nicht übernommen: deren Nutzerregeln (Englisch, Musik, 2K, Opus max als Prüfer bei jedem Schritt), weil sie Ihren Vorgaben widersprechen (deutsch, keine Musik, 0 €).
+- `remotion:remotion-best-practices`, `remotion:remotion-render`, `remotion:remotion-markup`: Renderregeln und Animation.
+- `superpowers:verification-before-completion`: vor jeder Erfolgsmeldung ein Befehl mit sichtbarem Ergebnis.
+- `superpowers:test-driven-development` und `engineering:testing-strategy`: QA-Skript mit absichtlich eingebauten Fehlern prüfen.
+- `superpowers:writing-plans`: nicht genutzt, weil dieser Plan in diesem Dokument steht.
+- Plugins: keine aktiv. Die übrigen Skills betreffen Verkauf, Recht, Finanzen, PDF und Ähnliches und passen nicht.
+
+**Render-Regeln (aus dem Remotion-Skill)**
+- Vor einem Render `TEMP` und `TMP` auf einen Ordner mit viel Platz setzen. Jeder Bundle-Lauf kopiert `public/` und räumt nicht auf.
+- Scratch-Dateien `.ts` nicht in `out/` ablegen, sonst stört das `tsc`. Als `.txt` benennen.
+- Remotion schreibt eine stumme Audiospur: beim Muxen `-map 0:v:0 -map 1:a:0`.

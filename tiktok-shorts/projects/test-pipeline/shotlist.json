@@ -1,0 +1,11 @@
+{
+  "status": "demo - format test only, not the story",
+  "video": "test-pipeline",
+  "fps": 30, "width": 1080, "height": 1920,
+  "shots": [
+    {"id": "s01", "dur": 5, "beat": "Hook", "purpose": "Lehrer reads a paper and frowns at it.", "environment": "lesezimmer", "cam": "close", "camMove": true, "light": "evening", "transition": "cut", "info": "a paper is on the table", "figures": [{"id": "lehrer", "design": "Lehrer", "action": "idle", "expr": "sad"}]},
+    {"id": "s02", "dur": 5, "beat": "Setup", "purpose": "Wärter enters and points at the chair.", "environment": "lesezimmer", "cam": "medium", "camMove": true, "light": "day", "transition": "dissolve", "info": "a guard comes in", "figures": [{"id": "waerter", "design": "Wärter", "action": "point", "expr": "neutral"}]},
+    {"id": "s03", "dur": 5, "beat": "Eskalation", "purpose": "Lehrer laughs and the guard startles.", "environment": "lesezimmer", "cam": "wide", "camMove": true, "light": "evening", "transition": "cut", "info": "the guard is startled", "figures": [{"id": "lehrer", "design": "Lehrer", "action": "laugh", "expr": "joy"}, {"id": "waerter", "design": "Wärter", "action": "startle", "expr": "surprised"}]},
+    {"id": "s04", "dur": 5, "beat": "Payoff", "purpose": "Lehrer thinks and nods at the paper.", "environment": "lesezimmer", "cam": "close", "camMove": true, "light": "day", "transition": "dissolve", "info": "the teacher decides", "figures": [{"id": "lehrer", "design": "Lehrer", "action": "think", "expr": "neutral"}]}
+  ]
+}

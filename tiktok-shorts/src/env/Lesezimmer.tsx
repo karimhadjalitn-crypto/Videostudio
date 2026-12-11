@@ -88,7 +88,8 @@ export const Room: React.FC<{items: Items; cam: Cam; lit: string}> = ({items, ca
 
 // Placement of the furniture, in meters. Origin at floor centre.
 const PLACE: {key: FitoutKey; p: [number, number, number]; ry?: number}[] = [
-  {key: 'chair.arm-classic', p: [1.3, 0, -2.3], ry: -0.5},
+  // ry turns the chair so its seat faces the coffee table (direction from chair to table, see note below)
+  {key: 'chair.arm-classic', p: [1.3, 0, -2.3], ry: 2.2},
   {key: 'table.coffee-round', p: [0.5, 0, -1.7]},
   {key: 'decor.books', p: [0.5, 0.4, -1.7]},
   {key: 'table.side-low', p: [-1.0, 0, -3.0]},
