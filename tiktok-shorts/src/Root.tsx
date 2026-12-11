@@ -7,11 +7,14 @@ import {Shot5} from './test/Shot5';
 import {EnvSheet} from './env/Lesezimmer';
 import {Test15} from './test/Psych5';
 import {RigSheet} from './rig/RigSheet';
+import {TurnaroundSheet} from './design/TurnaroundSheet';
+import {TURNAROUND_SIZE} from './design/turnaround';
 import {TOTAL_FRAMES, FPS} from './romulus/data';
 
 export const Root: React.FC = () => (
   <>
     <Composition id="SmokeTest" component={SmokeTest} durationInFrames={30} fps={30} width={1080} height={1920} />
+    <Composition id="Turnaround" component={TurnaroundSheet} durationInFrames={1} fps={30} width={TURNAROUND_SIZE.width} height={TURNAROUND_SIZE.height} />
     <Composition id="Shot5" component={Shot5} durationInFrames={150} fps={30} width={1080} height={1920} />
     <Composition id="EnvSheet" component={EnvSheet} durationInFrames={6} fps={30} width={1080} height={1920} />
     <Composition id="RigSheet" component={RigSheet} durationInFrames={1} fps={30} width={1600} height={2000} />
