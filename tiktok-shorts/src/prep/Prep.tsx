@@ -1,8 +1,9 @@
 import React, {useMemo} from 'react';
 import {AbsoluteFill, useCurrentFrame, interpolate} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
-import {CanvasTexture, DoubleSide} from 'three';
+import {CanvasTexture, DoubleSide, BackSide} from 'three';
 import {makeFigureCanvas} from './characters';
+import {stoneTexture, skyTexture} from './textures';
 
 const useFigure = (o: Parameters<typeof makeFigureCanvas>[0]) =>
   useMemo(() => new CanvasTexture(makeFigureCanvas(o)), [JSON.stringify(o)]);
@@ -15,6 +16,12 @@ export const Prep: React.FC = () => {
   const romulus = useFigure({robe: '#6b2c91', hair: '#2a1d1a', crown: true, age: 'young'});
   const odoacer = useFigure({robe: '#6b4a2b', armor: '#7a5a34', hair: '#5a3a22', beard: '#4a3020', hairStyle: 'short'});
   const orestes = useFigure({robe: '#2d6d6a', hair: '#b9b4c4', hairStyle: 'short'});
+
+  const stoneA = useMemo(() => stoneTexture('#c9a27a', 3), []);
+  const stoneB = useMemo(() => stoneTexture('#b8895f', 7), []);
+  const stoneC = useMemo(() => stoneTexture('#d8c3a0', 11), []);
+  const sky = useMemo(() => skyTexture(), []);
+  const stones = [stoneA, stoneB, stoneC];
 
   const buildings = [
     {x: -3.2, z: -4, h: 4.2, c: '#c9a27a'},
@@ -32,10 +39,16 @@ export const Prep: React.FC = () => {
         <pointLight position={[1.4, -0.4, 1.2]} intensity={6} color="#ffa050" distance={6} />
 
         <group position={[0, 0, dolly * 4]}>
+          {/* painted sky backdrop */}
+          <mesh position={[0, 2, -18]}>
+            <planeGeometry args={[60, 40]} />
+            <meshBasicMaterial map={sky} />
+          </mesh>
+
           {/* ground */}
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.6, -6]}>
             <planeGeometry args={[40, 40]} />
-            <meshStandardMaterial color="#a08a6e" />
+            <meshStandardMaterial color="#a08a6e" map={stoneC} />
           </mesh>
 
           {/* buildings */}
@@ -43,7 +56,12 @@ export const Prep: React.FC = () => {
             <group key={i}>
               <mesh position={[b.x, b.h / 2 - 1.6, b.z]}>
                 <boxGeometry args={[2.4, b.h, 2.2]} />
-                <meshStandardMaterial color={b.c} />
+                <meshStandardMaterial map={stones[i % 3]} color={b.c} />
+              </mesh>
+              {/* ink outline: slightly larger back-face hull in near-black */}
+              <mesh position={[b.x, b.h / 2 - 1.6, b.z]} scale={1.035}>
+                <boxGeometry args={[2.4, b.h, 2.2]} />
+                <meshBasicMaterial color="#0b0a0c" side={BackSide} />
               </mesh>
               {/* lit window with flicker */}
               <mesh position={[b.x, b.h * 0.35 - 1.2, b.z + 1.11]}>
