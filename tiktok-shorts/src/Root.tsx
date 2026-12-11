@@ -11,6 +11,7 @@ import {TurnaroundSheet} from './design/TurnaroundSheet';
 import {TURNAROUND_SIZE} from './design/turnaround';
 import {RigWalk, RigReact, RigTalk} from './rig2/RigClips';
 import {TOTAL_FRAMES, FPS} from './romulus/data';
+import {AschLines, ASCH_FRAMES} from './asch/AschLines';
 
 export const Root: React.FC = () => (
   <>
@@ -24,6 +25,7 @@ export const Root: React.FC = () => (
     <Composition id="RigSheet" component={RigSheet} durationInFrames={1} fps={30} width={1600} height={2000} />
     <Composition id="Test15" component={Test15} durationInFrames={540} fps={30} width={1080} height={1920} />
     <Composition id="Prep" component={Prep} durationInFrames={90} fps={30} width={1080} height={1920} />
+    <Composition id="AschLines" component={AschLines} durationInFrames={ASCH_FRAMES} fps={30} width={1080} height={1920} />
     <Composition id="Romulus" component={Romulus} durationInFrames={TOTAL_FRAMES} fps={FPS} width={1080} height={1920} />
   </>
 );
