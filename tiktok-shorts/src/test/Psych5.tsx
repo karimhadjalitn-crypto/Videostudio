@@ -28,11 +28,14 @@ type Beat = {
 export const BEATS: Beat[] = [
   {from: 0, to: 90, camA: CL, camB: [0.5, 0.3, 3.6], lit: 'evening', teacher: {anim: 'idle', expr: 'smug'}, guard: null},
   {from: 90, to: 180, camA: ML, camB: ML, lit: 'day', teacher: {anim: 'think', expr: 'neutral'}, guard: {x0: -2.6, x1: 1.0, anim: 'walk', expr: 'neutral'}},
-  {from: 180, to: 270, camA: CL, camB: CL, lit: 'day', teacher: {anim: 'point', expr: 'smug'}, guard: {x0: 1.0, x1: 1.0, anim: 'idle', expr: 'neutral'}},
+  {from: 180, to: 270, camA: CL, camB: CL, lit: 'day', teacher: {anim: 'point', expr: 'smug'}, guard: {x0: 1.0, x1: 1.0, anim: 'think', expr: 'neutral'}},
   {from: 270, to: 360, camA: WD, camB: WD, lit: 'evening', teacher: {anim: 'shake', expr: 'bored'}, guard: {x0: 1.0, x1: 1.0, anim: 'startle', expr: 'surprised'}},
   {from: 360, to: 450, camA: ML, camB: ML, lit: 'day', teacher: {anim: 'laugh', expr: 'joy'}, guard: {x0: 1.0, x1: 1.0, anim: 'idle', expr: 'sad'}},
   {from: 450, to: 540, camA: CL, camB: [0.6, 0.4, 4.0], lit: 'evening', teacher: {anim: 'nod', expr: 'smug'}, guard: {x0: 1.0, x1: 1.0, anim: 'shake', expr: 'angry'}},
 ];
+
+// Slow push-in in every beat (z of the camera offset grows, ~0.12 % per frame), so no hold is a freeze.
+const CREEP = 0.004;
 
 const TEACHER_X = 0.0;
 const TEACHER_Z = -2.2;
@@ -95,6 +98,7 @@ export const Test15: React.FC = () => {
   const p = Math.min(1, Math.max(0, (f - beat.from) / (beat.to - beat.from)));
   const ease = p * p * (3 - 2 * p);
   const cam = beat.camA.map((a, i) => a + (beat.camB[i] - a) * ease) as [number, number, number];
+  cam[2] += (f - beat.from) * CREEP;
   const tl = (f - beat.from) / 30;
 
   // draw the figures for this frame and mark the textures for upload
