@@ -1,0 +1,23 @@
+# Feedback des Nutzers (verbindliche Regeln)
+
+Dieses Dokument ist die Quelle für alle Figuren und Videos. Neue Feedback-Punkte kommen unten dazu, mit Datum und Bezug.
+
+## Figuren
+
+- **Bewegung und Gesichtsausdrücke bleiben** wie im Phase-3-Test: Gehen, Blickwechsel, Ausdrücke. Ausdruck: "gut, so beibehalten".
+- **Figur ist ein Stickman**, aber ein hochwertiger: keine reinen Striche, sondern durchgezeichnete Gliedmaßen mit Gelenken.
+- **Gliedmaßen dünn, aber nicht zu dünn.** Arme und Beine schlank, nicht fadendünn.
+- **Gescheite Kleidung** statt Blockkörper: Mantel oder Jacke mit Ärmeln, Hose, Schuhe, Kragen, Gürtel.
+- Körperform B aus Phase 2 ist damit verworfen. Der Stickman ersetzt sie.
+
+## Ausstehend
+
+- Referenzvideos vom Nutzer (kommen nach). Dann Stil- und Bewegungsziele daraus ableiten. Bis dahin keine Stil-Entscheidung über das Gesagte hinaus.
+
+## Messbare Regeln aus dem Phase-3-Test (vom Nutzer bestätigt: Bewegung und Ausdruck gut)
+
+- Füße rutschen im Stand nicht (max 1 cm/s).
+- Kopf wippt nicht ohne Blickziel.
+- Augen führen den Kopf an (Augen vor Kopf, etwa 0,1 bis 0,2 s).
+- Ausdrucksübergänge springen nicht.
+- Blinzeln alle 0,5 bis 2,3 s.
