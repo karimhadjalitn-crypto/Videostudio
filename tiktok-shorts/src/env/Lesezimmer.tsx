@@ -63,7 +63,7 @@ type Items = {
   objs: {o: Object3D; key: string}[];
 };
 
-export const Room: React.FC<{items: Items; cam: Cam; lit: string}> = ({items, cam, lit}) => (
+export const Room: React.FC<{items: Items; cam: Cam; lit: string; children?: React.ReactNode}> = ({items, cam, lit, children}) => (
   <group position={[-cam.off[0], -cam.off[1], cam.off[2]]}>
     <Lights lit={lit} />
     {/* floor (1 m texture tiles, 6 x 4 m room) */}
@@ -83,6 +83,7 @@ export const Room: React.FC<{items: Items; cam: Cam; lit: string}> = ({items, ca
     {items.objs.map((x) => (
       <primitive key={x.key} object={x.o} />
     ))}
+    {children}
   </group>
 );
 

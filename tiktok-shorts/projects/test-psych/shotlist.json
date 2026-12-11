@@ -1,0 +1,13 @@
+{
+  "status": "phase 5 test video - matches src/test/Psych5.tsx (Test15), visual only, no voice, no captions",
+  "video": "test-psych",
+  "fps": 30, "width": 1080, "height": 1920,
+  "shots": [
+    {"id": "s01", "dur": 3, "beat": "Hook", "purpose": "The teacher sits in the armchair with a smug look while the paper stack lies on the table.", "environment": "lesezimmer", "cam": "close", "camMove": true, "light": "evening", "transition": "cut", "info": "the teacher reads one paper", "figures": [{"id": "lehrer", "design": "Lehrer", "action": "idle", "expr": "smug"}]},
+    {"id": "s02", "dur": 3, "beat": "Setup", "purpose": "The teacher thinks while the guard walks in from the left.", "environment": "lesezimmer", "cam": "medium", "camMove": false, "light": "day", "transition": "cut", "info": "a guard walks in", "figures": [{"id": "lehrer", "design": "Lehrer", "action": "think", "expr": "neutral"}, {"id": "waerter", "design": "Wärter", "action": "walk", "expr": "neutral"}]},
+    {"id": "s03", "dur": 3, "beat": "Setup", "purpose": "The teacher points at the paper while the guard stands still.", "environment": "lesezimmer", "cam": "close", "camMove": false, "light": "day", "transition": "cut", "info": "the teacher points at the paper", "figures": [{"id": "lehrer", "design": "Lehrer", "action": "point", "expr": "smug"}, {"id": "waerter", "design": "Wärter", "action": "idle", "expr": "neutral"}]},
+    {"id": "s04", "dur": 3, "beat": "Eskalation", "purpose": "The teacher shakes his head with a bored face while the guard jumps back surprised.", "environment": "lesezimmer", "cam": "wide", "camMove": false, "light": "evening", "transition": "cut", "info": "the guard is surprised", "figures": [{"id": "lehrer", "design": "Lehrer", "action": "shake", "expr": "bored"}, {"id": "waerter", "design": "Wärter", "action": "startle", "expr": "surprised"}]},
+    {"id": "s05", "dur": 3, "beat": "Eskalation", "purpose": "The teacher laughs while the guard looks sad.", "environment": "lesezimmer", "cam": "medium", "camMove": false, "light": "day", "transition": "cut", "info": "the teacher laughs", "figures": [{"id": "lehrer", "design": "Lehrer", "action": "laugh", "expr": "joy"}, {"id": "waerter", "design": "Wärter", "action": "idle", "expr": "sad"}]},
+    {"id": "s06", "dur": 3, "beat": "Payoff", "purpose": "The teacher nods smugly while the guard shakes his head angry, and the camera pushes in.", "environment": "lesezimmer", "cam": "close", "camMove": true, "light": "evening", "transition": "cut", "info": "the teacher ignores the guard", "figures": [{"id": "lehrer", "design": "Lehrer", "action": "nod", "expr": "smug"}, {"id": "waerter", "design": "Wärter", "action": "shake", "expr": "angry"}]}
+  ]
+}
