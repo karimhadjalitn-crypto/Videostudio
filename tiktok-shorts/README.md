@@ -21,8 +21,15 @@ npx remotion render src/index.ts Romulus out/romulus/video.mp4 --codec h264 --cr
 - `--concurrency=1` ist wichtig. Mit mehreren Tabs fotografiert Remotion manchmal Frames, bevor three.js gezeichnet hat. Dann fehlen Figur und Untertitel in einzelnen Frames.
 - `--browser-executable` zeigt auf den vorinstallierten Chromium, weil Remotion seinen eigenen Browser nicht laden kann.
 
+## Pipeline, Plan und Status
+
+Siehe `PIPELINE.md`: Regeln, Zielarchitektur, QA-Regeln, Renderzeit, Phasen mit Status und offene Entscheidungen.
+
 ## Bekannte Grenzen
 
 - Die Untertitel-Zeiten sind Näherungen. Vor der Veröffentlichung von Hand nachprüfen.
 - Steinwände wirken noch ziegelartig.
-- Keine Geräusch-Effekte, nur der Hintergrund-Drone.
+- Keine Geräusch-Effekte, nur der Hintergrund-Drone. Die Drone verletzt die Regel "keine Musik" und soll ersetzt werden.
+- Figuren ohne Rig: Gesicht und Mund sind nicht getrennt animierbar.
+- Das Skript ist mit 78 s zu lang. Zielbereich 61 bis 70 s.
+- Der Test-Shot `src/test/Shot5.tsx` ist nur für Phase 0 gedacht. Ein fertiges Video gibt es noch nicht.
