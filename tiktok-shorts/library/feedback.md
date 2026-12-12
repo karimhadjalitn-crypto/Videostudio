@@ -33,3 +33,8 @@ Dieses Dokument ist die Quelle für alle Figuren und Videos. Neue Feedback-Punkt
 - Die 3D-Testszenen (StyleS1–S6) sind weit weg von den Referenzen. Der Nutzer will den Stil wie in den Referenzen.
 - Schatten wirken bei keiner Szene sinnvoll (flache Schatten-Scheiben, kein Lichtbezug).
 - Der Assistent hat nur technisch geprüft und den Stil-Abgleich nicht vor der Übergabe gemacht. Das wird künftig vor jeder Übergabe getan: Referenz und neue Szene nebeneinander, Abweichungen benennen.
+
+## Stil-Vergleichsblatt, zweite Runde (Feedback des Nutzers)
+- Das aktualisierte Blatt ist "Müll". Die Art der Animation ist völlig anders als in den Referenzen.
+- Bisher nur Standbilder und Framing/Schatten korrigiert. Der Clip StyleS7 (Bewegung) ist nicht gerendert und nicht geprüft. Die Bewegung der Referenzen (Gehen, Gestik, Mimikwechsel, Kamerafahrt) ist nicht umgesetzt.
+- Der Nutzer verlangt, dass die Animation geändert wird, bevor weitergebaut wird.
