@@ -51,7 +51,7 @@ export const Torso = ({color, dark}: {color: string; dark: string}) => {
   const geo = useMemo(() => new LatheGeometry(torsoProfile, 24), []);
   return (
     <group>
-      <Inked geo={<primitive object={geo} attach="geometry" />} color={color} scale={[1, 1, 0.8]} ink={1.05} />
+      <Inked geo={<primitive object={geo} attach="geometry" />} color={color} scale={[1, 1, 0.8]} ink={1.1} />
       {/* collar and lapels */}
       <Inked geo={<cylinderGeometry args={[0.15, 0.19, 0.12, 16]} />} color="#f2ead9" pos={[0, 0.56, 0.02]} ink={1.08} />
       <Inked geo={<boxGeometry args={[0.03, 0.42, 0.04]} />} color={dark} pos={[0, 0.18, 0.2]} ink={0} />

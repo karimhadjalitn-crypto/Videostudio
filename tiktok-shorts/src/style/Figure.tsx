@@ -17,6 +17,8 @@ export type Look = {
   tilt?: number;
   // right arm gesture: 'hang' (default) or 'point' (forward, index out)
   arm?: 'hang' | 'point';
+  badge?: boolean; // gold badge on the chest
+  chain?: boolean; // hanging chain across the chest
 };
 
 // 2D two-bone IK in (z, y): hip -> ankle/wrist with lengths a, b. Knee/elbow bends forward.
@@ -31,10 +33,11 @@ const ik = (hip: [number, number], tgt: [number, number], a: number, b: number):
   return [hip[0] + a * Math.cos(k), hip[1] + a * Math.sin(k)];
 };
 
-const HIP_Y = 1.3;
-const SHOULDER_Y = 2.1;
-const TORSO_Y = 1.76;
-const HEAD_Y = 2.78;
+const HIP_Y = 1.05;
+const SHOULDER_Y = 1.9;
+const TORSO_Y = 1.56;
+const HEAD_Y = 2.72;
+const HEAD_SCALE = 1.25; // references: big head, short body
 
 export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
   look: Look; x?: number; z?: number; ry?: number; s?: number; walk?: number; expr?: Expr;
@@ -49,15 +52,15 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
   const legs = [-1, 1].map((side) => {
     const sw = phase * side;
     const ankle = [sw * 0.2, 0.12] as [number, number];
-    const knee = ik([0, hipY], ankle, 0.62, 0.6);
+    const knee = ik([0, hipY], ankle, 0.5, 0.48);
     return {side, knee, ankle};
   });
 
   const arms = [-1, 1].map((side) => {
     const sw = -phase * side;
-    let target: [number, number] = [0.04 + sw * 0.1, 1.32];
-    if (side === 1 && look.arm === 'point') target = [0.95, 2.06];
-    const wrist = ik([0, SHOULDER_Y], target, 0.5, 0.46);
+    let target: [number, number] = [0.04 + sw * 0.1, 1.2];
+    if (side === 1 && look.arm === 'point') target = [0.8, 1.85];
+    const wrist = ik([0, SHOULDER_Y], target, 0.42, 0.4);
     return {side, elbow: wrist, wrist: target};
   });
 
@@ -71,10 +74,11 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
           <Limb a={[side * 0.14, knee[1], knee[0]]} b={[side * 0.14, ankle[1], ankle[0]]} r={0.065} color={look.trousers} />
           {/* shoe */}
           <Inked
-            geo={<boxGeometry args={[0.2, 0.14, 0.38]} />}
+            geo={<sphereGeometry args={[0.1, 14, 10]} />}
             color={look.shoe ?? dark}
-            pos={[side * 0.14, 0.07, ankle[0] + 0.08]}
-            ink={1.08}
+            pos={[side * 0.14, 0.07, ankle[0] + 0.09]}
+            scale={[1.0, 0.7, 1.9]}
+            ink={1.1}
           />
         </group>
       ))}
@@ -82,10 +86,18 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
       {/* coat and belt */}
       <group position={[0, TORSO_Y, 0]}>
         <Torso color={look.coat} dark={look.dark ?? '#2a1d18'} />
+        {/* gold belt buckle */}
+        <Inked geo={<boxGeometry args={[0.08, 0.06, 0.03]} />} color="#c9a13a" pos={[0, -0.12, 0.27]} ink={1.1} />
       </group>
+      {look.badge && (
+        <Inked geo={<octahedronGeometry args={[0.06, 0]} />} color="#e8c15a" pos={[0.12, TORSO_Y + 0.24, 0.22]} ink={1.15} />
+      )}
+      {look.chain && (
+        <Inked geo={<torusGeometry args={[0.2, 0.014, 8, 26, Math.PI]} />} color="#c9a13a" pos={[0, TORSO_Y + 0.42, 0.2]} rot={[0, 0, Math.PI]} ink={1.25} />
+      )}
 
       {/* neck */}
-      <Inked geo={<cylinderGeometry args={[0.1, 0.11, 0.14, 12]} />} color={skin} pos={[0, 2.3, 0]} ink={1.12} />
+      <Inked geo={<cylinderGeometry args={[0.1, 0.11, 0.14, 12]} />} color={skin} pos={[0, 2.1, 0]} ink={1.12} />
 
       {/* arms: thin, with white gloved hands */}
       {arms.map(({side, elbow, wrist}) => {
@@ -102,7 +114,7 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
       })}
 
       {/* head with drawn face */}
-      <group position={[0, HEAD_Y, 0]}>
+      <group position={[0, HEAD_Y, 0]} scale={HEAD_SCALE}>
         <Head tex={tex} tilt={look.tilt ?? 0} hair={look.hair} hat={look.hat ?? 'none'} hatColor={look.hatColor} />
       </group>
 
