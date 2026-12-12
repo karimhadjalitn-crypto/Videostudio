@@ -66,6 +66,13 @@ export const poseAt = (keys: Key[], t: number, seed = 0): Pose => {
   const quiverT = body.quiver * 0.1 * Math.sin(w * 6.5 * t + seed);
   const shakeX = body.shake * 0.05 * Math.sin(w * 9 * t + seed);
   const shakeY = body.shake * 0.03 * Math.sin(w * 7 * t + seed * 3);
+  // the hands follow the body a moment late, as a real arm does; they also drift a little with the breath
+  const hl = sample(keys, Math.max(0, t - 0.1));
+  const hw = 0.012 * Math.sin(w * 0.8 * t + seed);
+  const hands: [[number, number], [number, number]] = [
+    [hl.hands[0][0], hl.hands[0][1] + hw],
+    [hl.hands[1][0], hl.hands[1][1] - hw],
+  ];
   return {
     ...body,
     lid: [Math.max(body.lid[0], b), Math.max(body.lid[1], b)],
@@ -74,6 +81,8 @@ export const poseAt = (keys: Key[], t: number, seed = 0): Pose => {
     gaze: [body.gaze[0] + dgx + shakeX, body.gaze[1] + dgy + shakeY],
     mouth: Math.max(-1, Math.min(1, body.mouth + quiverT)),
     lean: body.lean + 0.01 * Math.sin(t * 2.1 + seed),
+    hands,
+    fingers: hl.fingers,
     time: t,
   };
 };

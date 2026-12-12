@@ -4,6 +4,10 @@
 
 import {FaceP} from './face';
 
+// One hand: curl of thumb, index, middle, ring and little finger (0 straight .. 1 folded), spread of the
+// fingers (0 together .. 1 fanned), and the palm's rotation against the forearm (rad).
+export type Hand = {c: [number, number, number, number, number]; s: number; r: number};
+
 export type Pose = {
   brow: [number, number]; // [lift -1..1, slant -1..1]: slant > 0 pulls the inner ends down (anger), < 0 pulls them up (sorrow)
   asym: number; // -1..1: one-sided expression. > 0 raises the right brow and corner, < 0 the left (smirk, doubt)
@@ -26,12 +30,24 @@ export type Pose = {
   bob: number; // 0..1 head bobs up and down (laughing, pride, embarrassment)
   time: number; // seconds: drives the pulse, the drip and the micro motion; set by the caller
   hands: [[number, number], [number, number]]; // [left, right] wrist targets as [x, y] in figure units, x from the body centre line
+  fingers: [Hand, Hand]; // [left, right] hand shape
+};
+
+// Hand shapes. Curl values run thumb, index, middle, ring, little finger.
+export const HANDS = {
+  relaxed: {c: [0.2, 0.25, 0.3, 0.35, 0.4], s: 0.15, r: 0} as Hand,
+  open: {c: [0, 0, 0, 0, 0], s: 1, r: 0} as Hand,
+  point: {c: [0.9, 0.05, 0.9, 0.95, 1], s: 0.1, r: 0} as Hand,
+  fist: {c: [0.85, 1, 1, 1, 1], s: 0, r: 0} as Hand,
+  peace: {c: [0.9, 0.05, 0.05, 1, 1], s: 0.7, r: 0} as Hand,
+  thumbsUp: {c: [0, 1, 1, 1, 1], s: 0, r: 0} as Hand,
 };
 
 export const REST: Pose = {
   brow: [0, 0], asym: 0, lid: [0, 0], squint: 0, pupil: 1, mouth: 0, open: 0, nose: 0, gaze: [0, 0],
   yaw: 0, tilt: 0, lean: 0, flush: 0, vein: 0, sweat: 0, tear: 0, quiver: 0, shake: 0, bob: 0, time: 0,
   hands: [[-0.42, 0.98], [0.42, 0.98]],
+  fingers: [HANDS.relaxed, HANDS.relaxed],
 };
 
 export type Key = {t: number; p: Partial<Pose>};
@@ -40,6 +56,12 @@ const ease = (x: number) => x * x * x * (x * (x * 6 - 15) + 10);
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const clamp1 = (x: number) => Math.max(-1, Math.min(1, x));
 const mix2 = (a: [number, number], b: [number, number], k: number): [number, number] => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+
+const mixHand = (a: Hand, b: Hand, k: number): Hand => ({
+  c: [lerp(a.c[0], b.c[0], k), lerp(a.c[1], b.c[1], k), lerp(a.c[2], b.c[2], k), lerp(a.c[3], b.c[3], k), lerp(a.c[4], b.c[4], k)],
+  s: lerp(a.s, b.s, k),
+  r: lerp(a.r, b.r, k),
+});
 
 const mixPose = (a: Pose, b: Pose, k: number): Pose => ({
   brow: mix2(a.brow, b.brow, k),
@@ -63,6 +85,7 @@ const mixPose = (a: Pose, b: Pose, k: number): Pose => ({
   bob: lerp(a.bob, b.bob, k),
   time: b.time,
   hands: [mix2(a.hands[0], b.hands[0], k), mix2(a.hands[1], b.hands[1], k)],
+  fingers: [mixHand(a.fingers[0], b.fingers[0], k), mixHand(a.fingers[1], b.fingers[1], k)],
 });
 
 // Pose at time t (seconds) from a keyed list. Missing fields fall back to REST.
@@ -119,6 +142,18 @@ export const emotionTimeline = (order: Emotion[], hold: number, attack = 0.2): K
     keys.push({t: start + attack, p: overshoot(EMOTIONS[e])});
     keys.push({t: start + attack + 0.2, p: EMOTIONS[e]});
     keys.push({t: start + hold, p: EMOTIONS[e]});
+  });
+  return keys;
+};
+
+// Gesture timeline: each item holds for `hold` seconds, and the arms travel to it over `attack` seconds
+// with the same easing as everything else. Arms take longer than the face, so attack defaults to 0.6 s.
+export const sequence = (items: Partial<Pose>[], hold: number, attack = 0.6): Key[] => {
+  const keys: Key[] = [{t: 0, p: {}}];
+  items.forEach((p, i) => {
+    const start = i * hold;
+    keys.push({t: start + attack, p});
+    keys.push({t: start + hold, p});
   });
   return keys;
 };

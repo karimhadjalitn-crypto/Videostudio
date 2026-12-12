@@ -17,6 +17,7 @@ import {StyleRoom} from "./style/Room";
 import {StyleFigures} from "./style/People";
 import {StyleActing} from "./style/Acting";
 import {StyleEmotions} from "./style/Emotions";
+import {StyleGestures} from "./style/Gestures";
 
 export const Root: React.FC = () => (
   <>
@@ -42,6 +43,7 @@ export const Root: React.FC = () => (
     <Composition id="StyleFigures" component={StyleFigures} durationInFrames={1} fps={30} width={1080} height={1920} />
     <Composition id="StyleActing" component={StyleActing} durationInFrames={240} fps={30} width={1080} height={1920} />
     <Composition id="StyleEmotions" component={StyleEmotions} durationInFrames={960} fps={30} width={1080} height={1920} />
+    <Composition id="StyleGestures" component={StyleGestures} durationInFrames={600} fps={30} width={1080} height={1920} />
     <Composition id="StyleRoom" component={StyleRoom} durationInFrames={1} fps={30} width={1080} height={1920} />
   </>
 );

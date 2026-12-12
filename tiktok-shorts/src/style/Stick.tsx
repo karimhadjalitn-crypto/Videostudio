@@ -1,6 +1,6 @@
 import React, {useMemo} from 'react';
 import {CanvasTexture, DoubleSide, MeshBasicMaterial, SRGBColorSpace} from 'three';
-import {Pose} from './acting';
+import {Hand, Pose} from './acting';
 
 // 2D stick character drawn per frame and placed in the 3D world as a flat card.
 // Round white head with a thick outline and no neck, thin black strokes for arms and legs,
@@ -27,8 +27,8 @@ export type StickLook = {
 
 export const CARD_W = 2.6; // world units
 export const CARD_H = 3.25;
-const W = 1440; // card resolution: detail survives a full-room shot
-const H = 1800;
+const W = 2160; // card resolution: detail survives close zooms (1.5x the old 1440x1800)
+const H = 2700;
 const PPU = W / CARD_W; // pixels per unit
 const BOTTOM = 0.15; // card bottom sits this far below the floor
 const HY = 2.55; // head centre before the upper body is lowered
@@ -179,6 +179,72 @@ const drawHair = (g: CanvasRenderingContext2D, color: string) => {
   g.lineWidth = 0.03;
   g.strokeStyle = INK;
   g.stroke();
+};
+
+// Hand: palm and five fingers, each finger three joints. Curl bends the joints, spread fans the fingers,
+// r turns the palm against the forearm. The thumb sits on the other side of the index.
+const polyline = (g: CanvasRenderingContext2D, pts: [number, number][], w: number, color: string) => {
+  g.beginPath();
+  g.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+  g.lineWidth = w;
+  g.strokeStyle = color;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.stroke();
+};
+
+const drawHand = (g: CanvasRenderingContext2D, elbow: [number, number], wrist: [number, number], hp: Hand) => {
+  const base = Math.atan2(wrist[1] - elbow[1], wrist[0] - elbow[0]) + hp.r;
+  const ax = [Math.cos(base), Math.sin(base)];
+  const px = [-ax[1], ax[0]];
+  const at = (u: number, v: number): [number, number] => [wrist[0] + ax[0] * u + px[0] * v, wrist[1] + ax[1] * u + px[1] * v];
+  const finger = (u: number, v: number, ang0: number, lens: number[], curl: number): [number, number][] => {
+    const pts: [number, number][] = [at(u, v)];
+    let ang = ang0;
+    let q = pts[0];
+    for (const L of lens) {
+      q = [q[0] + L * Math.cos(ang), q[1] + L * Math.sin(ang)];
+      pts.push(q);
+      ang += curl * 0.9;
+    }
+    return pts;
+  };
+  // index, middle, ring, little: from the index side (+v) to the little finger side (-v)
+  const digits = [
+    {u: 0.115, v: 0.045, lens: [0.06, 0.045, 0.035], c: hp.c[1], i: 0},
+    {u: 0.125, v: 0.015, lens: [0.068, 0.05, 0.04], c: hp.c[2], i: 1},
+    {u: 0.12, v: -0.015, lens: [0.062, 0.046, 0.036], c: hp.c[3], i: 2},
+    {u: 0.105, v: -0.042, lens: [0.05, 0.036, 0.03], c: hp.c[4], i: 3},
+  ];
+  for (const d of digits) {
+    const ang0 = base + (1.5 - d.i) * hp.s * 0.22;
+    const pts = finger(d.u, d.v, ang0, d.lens, d.c);
+    polyline(g, pts, 0.05, INK);
+    polyline(g, pts, 0.032, '#ffffff');
+    // knuckles: small dots at the two inner joints
+    for (const j of [1, 2]) {
+      g.beginPath();
+      g.arc(pts[j][0], pts[j][1], 0.008, 0, Math.PI * 2);
+      g.fillStyle = INK;
+      g.fill();
+    }
+  }
+  // thumb: starts low on the palm, points away from the index
+  const tpts = finger(0.05, -0.06, base - 0.85, [0.05, 0.04], hp.c[0]);
+  polyline(g, tpts, 0.05, INK);
+  polyline(g, tpts, 0.032, '#ffffff');
+  // palm on top of the finger roots
+  const pc = at(0.07, 0);
+  g.beginPath();
+  g.ellipse(pc[0], pc[1], 0.075, 0.07, base, 0, Math.PI * 2);
+  g.fillStyle = '#ffffff';
+  g.fill();
+  g.lineWidth = 0.022;
+  g.strokeStyle = INK;
+  g.stroke();
+  // palm crease, a light tint so the palm reads as a surface
+  polyline(g, [at(0.02, -0.03), at(0.09, 0.0)], 0.012, '#b9aab3');
 };
 
 // Teardrop with the tip up: sweat and tears. World-up coordinates, like the rest of the head.
@@ -930,15 +996,15 @@ export const drawStick = (g: CanvasRenderingContext2D, p: Pose, look: StickLook)
   g.restore();
 
   // arms: thin black strokes, white round gloves
-  const arms: [number, [number, number]][] = [
-    [-1, p.hands[0]],
-    [1, p.hands[1]],
+  const arms: [number, [number, number], Hand][] = [
+    [-1, p.hands[0], p.fingers[0]],
+    [1, p.hands[1], p.fingers[1]],
   ];
-  for (const [s, hand] of arms) {
+  for (const [s, hand, fingers] of arms) {
     const sh: [number, number] = [s * 0.36, SH_Y + UP];
     const {elbow, wrist} = reach(sh[0], sh[1], hand[0], hand[1], 0.42, 0.4, s);
     stroke(g, [sh, elbow, wrist], 0.056);
-    disc(g, wrist[0], wrist[1], 0.085, '#ffffff', 0.025);
+    drawHand(g, elbow, wrist, fingers);
   }
 
   // head: circle, no neck, sits on the collar
