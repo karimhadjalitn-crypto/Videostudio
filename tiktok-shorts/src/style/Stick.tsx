@@ -181,70 +181,22 @@ const drawHair = (g: CanvasRenderingContext2D, color: string) => {
   g.stroke();
 };
 
-// Hand: palm and five fingers, each finger three joints. Curl bends the joints, spread fans the fingers,
-// r turns the palm against the forearm. The thumb sits on the other side of the index.
-const polyline = (g: CanvasRenderingContext2D, pts: [number, number][], w: number, color: string) => {
-  g.beginPath();
-  g.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
-  g.lineWidth = w;
-  g.strokeStyle = color;
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  g.stroke();
-};
-
+// Hand: a plain white round glove, no fingers. Its shape follows the hand values: an open hand is a
+// longer, wider glove, a fist is a short round one. The glove turns with the forearm and the palm rotation.
 const drawHand = (g: CanvasRenderingContext2D, elbow: [number, number], wrist: [number, number], hp: Hand) => {
   const base = Math.atan2(wrist[1] - elbow[1], wrist[0] - elbow[0]) + hp.r;
-  const ax = [Math.cos(base), Math.sin(base)];
-  const px = [-ax[1], ax[0]];
-  const at = (u: number, v: number): [number, number] => [wrist[0] + ax[0] * u + px[0] * v, wrist[1] + ax[1] * u + px[1] * v];
-  const finger = (u: number, v: number, ang0: number, lens: number[], curl: number): [number, number][] => {
-    const pts: [number, number][] = [at(u, v)];
-    let ang = ang0;
-    let q = pts[0];
-    for (const L of lens) {
-      q = [q[0] + L * Math.cos(ang), q[1] + L * Math.sin(ang)];
-      pts.push(q);
-      ang += curl * 0.9;
-    }
-    return pts;
-  };
-  // index, middle, ring, little: from the index side (+v) to the little finger side (-v)
-  const digits = [
-    {u: 0.115, v: 0.045, lens: [0.06, 0.045, 0.035], c: hp.c[1], i: 0},
-    {u: 0.125, v: 0.015, lens: [0.068, 0.05, 0.04], c: hp.c[2], i: 1},
-    {u: 0.12, v: -0.015, lens: [0.062, 0.046, 0.036], c: hp.c[3], i: 2},
-    {u: 0.105, v: -0.042, lens: [0.05, 0.036, 0.03], c: hp.c[4], i: 3},
-  ];
-  for (const d of digits) {
-    const ang0 = base + (1.5 - d.i) * hp.s * 0.22;
-    const pts = finger(d.u, d.v, ang0, d.lens, d.c);
-    polyline(g, pts, 0.05, INK);
-    polyline(g, pts, 0.032, '#ffffff');
-    // knuckles: small dots at the two inner joints
-    for (const j of [1, 2]) {
-      g.beginPath();
-      g.arc(pts[j][0], pts[j][1], 0.008, 0, Math.PI * 2);
-      g.fillStyle = INK;
-      g.fill();
-    }
-  }
-  // thumb: starts low on the palm, points away from the index
-  const tpts = finger(0.05, -0.06, base - 0.85, [0.05, 0.04], hp.c[0]);
-  polyline(g, tpts, 0.05, INK);
-  polyline(g, tpts, 0.032, '#ffffff');
-  // palm on top of the finger roots
-  const pc = at(0.07, 0);
+  const curl = (hp.c[1] + hp.c[2] + hp.c[3] + hp.c[4]) / 4; // 0 open .. 1 fist
+  const len = 0.13 + 0.03 * hp.s - 0.02 * curl; // glove length along the forearm
+  const wid = 0.12 - 0.02 * curl; // glove width across it
+  const cx = wrist[0] + Math.cos(base) * len * 0.5;
+  const cy = wrist[1] + Math.sin(base) * len * 0.5;
   g.beginPath();
-  g.ellipse(pc[0], pc[1], 0.075, 0.07, base, 0, Math.PI * 2);
+  g.ellipse(cx, cy, len * 0.5, wid * 0.5, base, 0, Math.PI * 2);
   g.fillStyle = '#ffffff';
   g.fill();
-  g.lineWidth = 0.022;
+  g.lineWidth = 0.025;
   g.strokeStyle = INK;
   g.stroke();
-  // palm crease, a light tint so the palm reads as a surface
-  polyline(g, [at(0.02, -0.03), at(0.09, 0.0)], 0.012, '#b9aab3');
 };
 
 // Teardrop with the tip up: sweat and tears. World-up coordinates, like the rest of the head.
