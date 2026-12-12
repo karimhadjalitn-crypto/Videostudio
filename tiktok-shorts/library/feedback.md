@@ -38,3 +38,9 @@ Dieses Dokument ist die Quelle für alle Figuren und Videos. Neue Feedback-Punkt
 - Das aktualisierte Blatt ist "Müll". Die Art der Animation ist völlig anders als in den Referenzen.
 - Bisher nur Standbilder und Framing/Schatten korrigiert. Der Clip StyleS7 (Bewegung) ist nicht gerendert und nicht geprüft. Die Bewegung der Referenzen (Gehen, Gestik, Mimikwechsel, Kamerafahrt) ist nicht umgesetzt.
 - Der Nutzer verlangt, dass die Animation geändert wird, bevor weitergebaut wird.
+
+## Innenraum, dritte Runde (Feedback des Nutzers)
+- Objekte gehen ineinander (Regalböden und Behälter, Mantel und Garderobenstange, Kisten und Deckel, Tür-Doppelfläche).
+- Objekte ohne erkennbare Bedeutung: die zwei weißen Kugeln auf dem Boden. Keine Platzhalter ohne Aussage.
+- Zu wenig Details: die Sachen müssen erkennbar sein und etwas über die Geschichte sagen.
+- Regel für künftige Räume: jedes Objekt hat einen Platz auf einer Fläche, keine Durchdringung, jedes Objekt hat eine erkennbare Form und eine Aussage.

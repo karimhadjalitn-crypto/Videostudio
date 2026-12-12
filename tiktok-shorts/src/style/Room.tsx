@@ -116,11 +116,6 @@ export const RoomScene = () => {
     }),
   }), []);
 
-  const dust = useMemo(() => {
-    const r = rnd(7);
-    return Array.from({length: 40}, () => [-1.9 + r() * 2.2, 0.6 + r() * 2.6, -2.0 + r() * 2.2] as [number, number, number]);
-  }, []);
-
   const planks = Array.from({length: 13}, (_, i) => {
     const cols = ['#8a5a36', '#9b6a40', '#7c4f2e', '#94603a'];
     return {x: -2.2 + 0.17 + i * 0.34, c: cols[i % 4], y: ((i * 37) % 7) * 0.004};
@@ -128,14 +123,14 @@ export const RoomScene = () => {
 
   // stacked cardboard bins on the shelf: each one holds a few small leather goods, keys or glasses
   const bins: {y: number; z: number; c: string; tags: string[]}[] = [
-    {y: 0.22, z: -1.4, c: '#b08a55', tags: ['#7a4a2a', '#2a3a5a']},
-    {y: 0.22, z: -0.9, c: '#a48050', tags: ['#3a2a1a']},
-    {y: 0.22, z: -0.4, c: '#b08a55', tags: ['#5a2a2a', '#2a2a2a', '#4a3a2a']},
-    {y: 0.82, z: -1.4, c: '#9a7444', tags: ['#2a3a2a']},
-    {y: 0.82, z: -0.9, c: '#b08a55', tags: ['#6a3a2a', '#2a2a3a']},
-    {y: 0.82, z: -0.4, c: '#a48050', tags: []},
-    {y: 1.42, z: -1.4, c: '#b08a55', tags: ['#7a3a3a']},
-    {y: 1.42, z: -0.9, c: '#9a7444', tags: ['#2a2a2a', '#3a3a3a']},
+    {y: 0.02, z: -1.4, c: '#b08a55', tags: ['#7a4a2a', '#2a3a5a']},
+    {y: 0.02, z: -0.9, c: '#a48050', tags: ['#3a2a1a']},
+    {y: 0.02, z: -0.4, c: '#b08a55', tags: ['#5a2a2a', '#2a2a2a', '#4a3a2a']},
+    {y: 0.62, z: -1.4, c: '#9a7444', tags: ['#2a3a2a']},
+    {y: 0.62, z: -0.9, c: '#b08a55', tags: ['#6a3a2a', '#2a2a3a']},
+    {y: 0.62, z: -0.4, c: '#a48050', tags: []},
+    {y: 1.22, z: -1.4, c: '#b08a55', tags: ['#7a3a3a']},
+    {y: 1.22, z: -0.9, c: '#9a7444', tags: ['#2a2a2a', '#3a3a3a']},
   ];
 
   return (
@@ -178,9 +173,9 @@ export const RoomScene = () => {
         <B key={'bl' + i} p={[-1.0, 1.25 + i * 0.25, -2.45]} s={[1.2, 0.04, 0.02]} c="#e6dccb" r={[-0.28, 0, 0]} ink={1.05} />
       ))}
       {/* objects on the sill: a plant pot and a bottle */}
-      <C p={[-1.45, 1.23, -2.3]} r={0.07} h={0.14} c="#8a4b2e" seg={12} />
+      <C p={[-1.45, 1.18, -2.3]} r={0.07} h={0.14} c="#8a4b2e" seg={12} />
       <S p={[-1.45, 1.36, -2.3]} r={0.09} c="#3f7a3a" ink={1.06} />
-      <C p={[-0.7, 1.26, -2.3]} r={0.04} h={0.22} c="#6a8a6a" seg={10} />
+      <C p={[-0.7, 1.22, -2.3]} r={0.04} h={0.22} c="#6a8a6a" seg={10} />
 
       {/* ---- pinboard, right of the window, with the clock above it ---- */}
       <B p={[1.2, 1.9, -2.5]} s={[1.2, 1.0, 0.05]} c="#b88a55" />
@@ -244,7 +239,8 @@ export const RoomScene = () => {
       <C p={[-0.5, 0.83, -1.6]} r={0.09} h={0.01} c="#e8dfc8" seg={18} ink={1.03} />
       <C p={[-0.5, 0.9, -1.6]} r={0.06} h={0.12} c="#f1ead6" seg={14} ink={1.06} />
       {/* desk lamp (green cone shade) */}
-      <C p={[0.9, 0.85, -1.2]} r={0.03} h={0.14} c="#2a2a2a" seg={8} ink={1.05} />
+      <C p={[0.9, 0.845, -1.2]} r={0.07} h={0.02} c="#2a2a2a" seg={14} ink={1.04} />
+      <C p={[0.9, 0.98, -1.2]} r={0.012} h={0.28} c="#2a2a2a" seg={8} ink={1.05} />
       <Inked geo={<coneGeometry args={[0.13, 0.16, 18, 1, true]} />} color="#2f6a4a" pos={[0.9, 1.05, -1.2]} rot={[Math.PI, 0, 0]} ink={1.06} />
       {/* stack of books and a glass */}
       {[0, 1, 2, 3].map((i) => <B key={'bk' + i} p={[0.5, 0.84 + i * 0.05, -1.92]} s={[0.22, 0.05, 0.16]} c={['#7a2f2f', '#2f4a7a', '#4a6a2f', '#c9a13a'][i]} r={[0, 0.12 * i - 0.1, 0]} ink={1.04} />)}
@@ -259,9 +255,6 @@ export const RoomScene = () => {
       {[[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]].map(([dx, dz], i) => (
         <B key={'cl' + i} p={[0.1 + dx, 0.22, -0.85 + dz]} s={[0.05, 0.44, 0.05]} c="#3a2616" />
       ))}
-      {/* coat draped on the chair back */}
-      <B p={[0.1, 0.92, -0.58]} s={[0.4, 0.5, 0.06]} c="#3a4a5a" r={[0.05, 0, 0]} ink={1.04} />
-      <B p={[0.1, 1.18, -0.58]} s={[0.22, 0.06, 0.08]} c="#2a3a4a" ink={1.05} />
 
       {/* ---- filing cabinet, left back ---- */}
       <B p={[-1.85, 0.75, -2.0]} s={[0.6, 1.5, 0.5]} c="#5b6a72" />
@@ -276,35 +269,46 @@ export const RoomScene = () => {
 
       {/* ---- shelving unit along the left wall, bins with labels ---- */}
       {[-1.4, -0.4].map((z) => <B key={'up' + z} p={[-1.95, 0.95, z]} s={[0.04, 1.9, 0.04]} c="#5a3a24" />)}
-      {[0.5, 1.0, 1.5].map((y) => <B key={'sh' + y} p={[-1.95, y, -0.9]} s={[0.42, 0.04, 1.1]} c="#6a4628" />)}
+      {[0.02, 0.62, 1.22, 1.82].map((y) => <B key={'sh' + y} p={[-1.95, y, -0.9]} s={[0.42, 0.04, 1.1]} c="#6a4628" />)}
       {bins.map((b, i) => (
         <group key={'bin' + i}>
-          <B p={[-1.95, b.y + 0.14, b.z]} s={[0.32, 0.26, 0.36]} c={b.c} ink={1.03} />
-          <B p={[-1.76, b.y + 0.14, b.z]} s={[0.005, 0.12, 0.2]} c="#e9dfc4" ink={1.01} />
-          {b.tags.map((t, j) => <B key={'t' + j} p={[-1.85 - j * 0.02, b.y + 0.28 + j * 0.02, b.z - 0.12 + j * 0.12]} s={[0.1, 0.02, 0.07]} c={t} ink={1.02} />)}
+          <B p={[-1.95, b.y + 0.15, b.z]} s={[0.32, 0.26, 0.36]} c={b.c} ink={1.03} />
+          <mesh position={[-1.79, b.y + 0.15, b.z]} rotation={[0, Math.PI / 2, 0]}>
+            <planeGeometry args={[0.2, 0.12]} />
+            <meshStandardMaterial map={posters.label} />
+          </mesh>
+          {b.tags.map((t, j) => <B key={'t' + j} p={[-1.95 + j * 0.06, b.y + 0.3, b.z - 0.1 + j * 0.1]} s={[0.1, 0.03, 0.07]} c={t} ink={1.02} />)}
         </group>
       ))}
       {/* label board at the top of the shelves */}
-      <mesh position={[-2.06, 1.75, -0.9]} rotation={[0, Math.PI / 2, 0]}>
-        <planeGeometry args={[0.46, 0.13]} />
-        <meshStandardMaterial map={posters.label} />
-      </mesh>
       {/* calendar on the left wall, above the shelving */}
-      <mesh position={[-2.2, 2.25, -0.25]} rotation={[0, Math.PI / 2, 0]}>
+      <mesh position={[-2.19, 2.25, -0.25]} rotation={[0, Math.PI / 2, 0]}>
         <planeGeometry args={[0.4, 0.52]} />
         <meshStandardMaterial map={posters.calendar} />
       </mesh>
-      <B p={[-2.17, 2.0, -0.25]} s={[0.04, 0.04, 0.5]} c="#5a3a24" ink={1.04} />
+
+      {/* ---- key board on the left wall: hooks with keys on them ---- */}
+      <B p={[-2.17, 1.5, 0.7]} s={[0.04, 0.8, 0.9]} c="#b48a58" ink={1.03} />
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+        const y = 1.1 + (i % 4) * 0.22;
+        const z = 0.4 + Math.floor(i / 4) * 0.5;
+        return (
+          <group key={'kb' + i}>
+            <C p={[-2.14, y + 0.02, z]} r={0.01} h={0.04} c="#8a8a8a" rot={[0, 0, Math.PI / 2]} seg={6} ink={1.1} />
+            <Inked geo={<torusGeometry args={[0.02, 0.004, 8, 14]} />} color={i % 2 ? '#c9a13a' : '#9a9a9a'} pos={[-2.12, y - 0.03, z]} rot={[0, Math.PI / 2, 0]} ink={1.2} />
+            <B p={[-2.12, y - 0.1, z]} s={[0.01, 0.08, 0.008]} c={i % 2 ? '#c9a13a' : '#9a9a9a'} ink={1.1} />
+          </group>
+        );
+      })}
 
       {/* ---- door on the right wall with sign ---- */}
       <B p={[2.17, 1.05, 0.9]} s={[0.04, 2.1, 0.9]} c="#4a6a52" ink={1.03} />
-      <B p={[2.16, 1.05, 0.9]} s={[0.02, 2.2, 0.98]} c="#2e4a36" ink={1.0} />
-      <mesh position={[2.13, 1.6, 0.9]} rotation={[0, -Math.PI / 2, 0]}>
+            <mesh position={[2.14, 1.6, 0.9]} rotation={[0, -Math.PI / 2, 0]}>
         <planeGeometry args={[0.44, 0.22]} />
         <meshStandardMaterial map={posters.door} />
       </mesh>
-      <S p={[2.1, 1.0, 1.15]} r={0.04} c="#c9a13a" ink={1.2} />
-      <B p={[2.1, 0.8, 1.15]} s={[0.04, 0.14, 0.04]} c="#c9a13a" ink={1.1} />
+      <S p={[2.12, 1.0, 1.15]} r={0.04} c="#c9a13a" ink={1.2} />
+      <B p={[2.12, 0.8, 1.15]} s={[0.04, 0.14, 0.04]} c="#c9a13a" ink={1.1} />
 
       {/* ---- coat rack and umbrella stand, front-right ---- */}
       <C p={[1.6, 0.9, 0.4]} r={0.03} h={1.8} c="#4a3020" />
@@ -312,19 +316,22 @@ export const RoomScene = () => {
       {[0, 1, 2, 3].map((i) => (
         <B key={'ca' + i} p={[1.6 + Math.cos(i * 1.57) * 0.12, 1.8, 0.4 + Math.sin(i * 1.57) * 0.12]} s={[0.03, 0.03, 0.22]} c="#4a3020" r={[0, i * 1.57, 0]} ink={1.05} />
       ))}
-      <B p={[1.6, 1.4, 0.4]} s={[0.36, 0.6, 0.12]} c="#8a2e2e" />
-      <B p={[1.6, 1.74, 0.4]} s={[0.4, 0.1, 0.14]} c="#6a1e1e" />
+      <B p={[1.8, 1.4, 0.4]} s={[0.3, 0.6, 0.1]} c="#8a2e2e" />
+      <B p={[1.8, 1.74, 0.4]} s={[0.34, 0.1, 0.14]} c="#6a1e1e" />
       <C p={[1.2, 0.3, 0.4]} r={0.13} h={0.6} c="#3a4a3a" seg={16} />
       {[[1.15, 0.6, 0.35], [1.25, 0.62, 0.42]].map(([x, y, z], i) => <C key={'um' + i} p={[x, y, z]} r={0.02} h={0.5} c={['#2a2a40', '#7a3a2a'][i]} rot={[0.1 * i, 0, 0.05]} seg={6} ink={1.05} />)}
 
       {/* ---- crates and a tied bundle on the floor, middle depth ---- */}
       <B p={[-0.9, 0.2, 0.9]} s={[0.6, 0.4, 0.5]} c="#9a7444" />
-      <B p={[-0.9, 0.2, 0.9]} s={[0.62, 0.05, 0.52]} c="#7a5a34" ink={1.02} />
-      <B p={[-0.9, 0.46, 0.95]} s={[0.4, 0.22, 0.36]} c="#b08a55" r={[0, 0.2, 0]} />
+      <B p={[-0.9, 0.425, 0.9]} s={[0.62, 0.05, 0.52]} c="#7a5a34" ink={1.02} />
+      <B p={[-0.9, 0.56, 0.95]} s={[0.4, 0.22, 0.36]} c="#b08a55" r={[0, 0.2, 0]} />
       <B p={[-0.2, 0.1, 1.0]} s={[0.56, 0.2, 0.42]} c="#8a6a44" r={[0, -0.15, 0]} />
       <B p={[-0.2, 0.22, 1.0]} s={[0.1, 0.04, 0.44]} c="#c9a13a" ink={1.02} />
-      <S p={[0.4, 0.07, 1.3]} r={0.07} c="#e9e0c8" ink={1.1} />
-      <S p={[0.5, 0.06, 1.1]} r={0.06} c="#dcd2b4" ink={1.1} />
+      {/* wastebasket under the desk, with crumpled paper */}
+      <Inked geo={<cylinderGeometry args={[0.14, 0.11, 0.34, 16, 1, true]} />} color="#6a6a6a" pos={[0.62, 0.17, -1.45]} ink={1.04} />
+      <S p={[0.62, 0.36, -1.45]} r={0.07} c="#e9e0c8" ink={1.05} />
+      <S p={[0.57, 0.3, -1.5]} r={0.06} c="#dcd2b4" ink={1.05} />
+      <S p={[0.66, 0.31, -1.42]} r={0.05} c="#efe7d2" ink={1.05} />
 
       {/* ---- potted plant by the door ---- */}
       <C p={[1.6, 0.22, -1.9]} r={0.2} h={0.36} c="#8a4b2e" seg={14} />
@@ -340,13 +347,6 @@ export const RoomScene = () => {
         <meshBasicMaterial color="#fff1c4" />
       </mesh>
 
-      {/* ---- dust in the light ---- */}
-      {dust.map((p, i) => (
-        <mesh key={'d' + i} position={p}>
-          <sphereGeometry args={[0.01, 6, 4]} />
-          <meshBasicMaterial color="#fff6e0" transparent opacity={0.6} />
-        </mesh>
-      ))}
     </>
   );
 };
