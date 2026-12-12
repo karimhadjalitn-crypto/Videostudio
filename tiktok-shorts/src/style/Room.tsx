@@ -1,7 +1,7 @@
 import React, {useMemo} from 'react';
-import {AbsoluteFill} from 'remotion';
+import {AbsoluteFill, useCurrentFrame} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
-import {CanvasTexture} from 'three';
+import {CanvasTexture, IcosahedronGeometry} from 'three';
 import {Inked, INK} from './parts';
 
 // Small lost-property office in a village hall: new content, built as real 3D geometry.
@@ -41,6 +41,23 @@ const rnd = (seed: number) => () => {
   return seed / 2147483647;
 };
 
+// Crumpled paper ball: icosphere with vertices pushed in and out, same offset for same position.
+const crumpled = (seed: number, r: number) => {
+  const g = new IcosahedronGeometry(r, 2);
+  const rr = rnd(seed);
+  const memo = new Map<string, number>();
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const key = `${x.toFixed(4)},${y.toFixed(4)},${z.toFixed(4)}`;
+    let k = memo.get(key);
+    if (k === undefined) { k = 1 + (rr() - 0.5) * 0.5; memo.set(key, k); }
+    pos.setXYZ(i, x * k, y * k, z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+};
+
 const paperTex = (lines: string[], bg = '#efe7d2', head = '') =>
   tex(256, 320, (g) => {
     g.fillStyle = bg;
@@ -52,7 +69,7 @@ const paperTex = (lines: string[], bg = '#efe7d2', head = '') =>
     lines.forEach((l, i) => g.fillText(l, 16, 84 + i * 30));
   });
 
-export const RoomScene = () => {
+export const RoomScene = ({f = 0}: {f?: number}) => {
   const posters = useMemo(() => ({
     notice: paperTex(['Ein Schlüsselbund mit', 'blauem Anhänger, Fundnr. 41', 'abzuholen bis Freitag.'], '#f1e9d4', 'FUNDSACHEN'),
     rules: paperTex(['Bitte Fundnummer', 'angeben.', 'Mo-Fr 9-12 Uhr.'], '#e4ead7', 'BÜRO'),
@@ -136,13 +153,15 @@ export const RoomScene = () => {
   return (
     <>
       <fog attach="fog" args={['#1e1510', 6, 14]} />
-      <hemisphereLight args={['#fff1dc', '#4a3020', 0.55]} />
+      <hemisphereLight args={['#fff1dc', '#4a3020', 0.8]} />
       <ambientLight intensity={0.25} />
 
       {/* warm hanging lamp over the desk: main light, real shadows */}
-      <pointLight position={[0.1, 2.9, -1.5]} intensity={12} distance={10} decay={2} color="#ffc57a" castShadow shadow-mapSize={[1024, 1024]} />
+      <pointLight position={[0.1, 2.9, -1.5]} intensity={0} distance={10} decay={2} color="#ffc57a" castShadow shadow-mapSize={[1024, 1024]} />
       {/* cool window light from outside, casts shadows through the blinds */}
-      <directionalLight position={[-1.2, 3.2, -4.2]} target-position={[0, 0.6, -0.4]} intensity={1.0} color="#cfe4ff" castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-3} shadow-camera-right={3} shadow-camera-top={3} shadow-camera-bottom={-3} shadow-camera-far={12} />
+      <directionalLight position={[-1.2, 3.2, -4.2]} target-position={[0, 0.6, -0.4]} intensity={2.2} color="#fff1da" castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-3} shadow-camera-right={3} shadow-camera-top={3} shadow-camera-bottom={-3} shadow-camera-far={12} shadow-bias={-0.0006} shadow-normalBias={0.02} />
+      {/* daylight fill from the room side: the window light alone leaves the room in the back wall's shadow */}
+      <directionalLight position={[0.5, 4, 6]} intensity={0.9} color="#ffe6c4" />
 
       {/* ---- shell ---- */}
       {planks.map((p, i) => <B key={'pl' + i} p={[p.x, -0.025 + p.y, 0]} s={[0.33, 0.05, 5.2]} c={p.c} ink={1.02} />)}
@@ -170,7 +189,7 @@ export const RoomScene = () => {
       <B p={[-1.0, 2.0, -2.5]} s={[1.3, 0.05, 0.12]} c="#f2ead8" />
       <B p={[-1.0, 1.08, -2.38]} s={[1.6, 0.06, 0.32]} c="#e6dccb" />
       {Array.from({length: 7}, (_, i) => (
-        <B key={'bl' + i} p={[-1.0, 1.25 + i * 0.25, -2.45]} s={[1.2, 0.04, 0.02]} c="#e6dccb" r={[-0.28, 0, 0]} ink={1.05} />
+        <B key={'bl' + i} p={[-1.0, 1.25 + i * 0.25, -2.45]} s={[1.2, 0.04, 0.02]} c="#e6dccb" r={[-0.28 + Math.sin(f / 45 + i) * 0.04, 0, 0]} ink={1.05} />
       ))}
       {/* objects on the sill: a plant pot and a bottle */}
       <C p={[-1.45, 1.18, -2.3]} r={0.07} h={0.14} c="#8a4b2e" seg={12} />
@@ -201,12 +220,16 @@ export const RoomScene = () => {
       {/* clock centred above the board, clear of the window frame */}
       <C p={[1.2, 2.82, -2.5]} r={0.22} h={0.06} c="#e6dccb" rot={[Math.PI / 2, 0, 0]} />
       <C p={[1.2, 2.82, -2.46]} r={0.19} h={0.02} c="#f6efdc" rot={[Math.PI / 2, 0, 0]} ink={1.02} />
-      <group position={[1.2, 2.82, -2.44]} rotation={[0, 0, 0.5]}>
+      <group position={[1.2, 2.82, -2.44]} rotation={[0, 0, 0.5 - (f / 108000) * Math.PI * 2]}>
         <B p={[0, 0.06, 0]} s={[0.025, 0.12, 0.01]} c={INK} ink={0} />
       </group>
-      <group position={[1.2, 2.82, -2.44]} rotation={[0, 0, -1.2]}>
+      <group position={[1.2, 2.82, -2.44]} rotation={[0, 0, -1.2 - (f / 1800) * Math.PI * 2]}>
         <B p={[0, 0.09, 0]} s={[0.018, 0.18, 0.01]} c={INK} ink={0} />
       </group>
+      {Array.from({length: 12}, (_, i) => {
+        const a = (i / 12) * Math.PI * 2;
+        return <mesh key={'ck' + i} position={[1.2 + Math.sin(a) * 0.16, 2.82 + Math.cos(a) * 0.16, -2.44]}><circleGeometry args={[0.012, 8]} /><meshBasicMaterial color={INK} /></mesh>;
+      })}
       {/* light switch and socket beside the board */}
       <B p={[2.0, 1.2, -2.58]} s={[0.1, 0.14, 0.03]} c="#efe9da" ink={1.04} />
       <B p={[1.85, 0.9, -2.58]} s={[0.1, 0.1, 0.03]} c="#efe9da" ink={1.04} />
@@ -310,7 +333,7 @@ export const RoomScene = () => {
       <S p={[2.12, 1.0, 1.15]} r={0.04} c="#c9a13a" ink={1.2} />
       <B p={[2.12, 0.8, 1.15]} s={[0.04, 0.14, 0.04]} c="#c9a13a" ink={1.1} />
 
-      {/* ---- coat rack and umbrella stand, front-right ---- */}
+      {/* ---- coat rack, front-right ---- */}
       <C p={[1.6, 0.9, 0.4]} r={0.03} h={1.8} c="#4a3020" />
       <C p={[1.6, 0.02, 0.4]} r={0.2} h={0.04} c="#4a3020" />
       {[0, 1, 2, 3].map((i) => (
@@ -318,8 +341,6 @@ export const RoomScene = () => {
       ))}
       <B p={[1.8, 1.4, 0.4]} s={[0.3, 0.6, 0.1]} c="#8a2e2e" />
       <B p={[1.8, 1.74, 0.4]} s={[0.34, 0.1, 0.14]} c="#6a1e1e" />
-      <C p={[1.2, 0.3, 0.4]} r={0.13} h={0.6} c="#3a4a3a" seg={16} />
-      {[[1.15, 0.6, 0.35], [1.25, 0.62, 0.42]].map(([x, y, z], i) => <C key={'um' + i} p={[x, y, z]} r={0.02} h={0.5} c={['#2a2a40', '#7a3a2a'][i]} rot={[0.1 * i, 0, 0.05]} seg={6} ink={1.05} />)}
 
       {/* ---- crates and a tied bundle on the floor, middle depth ---- */}
       <B p={[-0.9, 0.2, 0.9]} s={[0.6, 0.4, 0.5]} c="#9a7444" />
@@ -329,33 +350,39 @@ export const RoomScene = () => {
       <B p={[-0.2, 0.22, 1.0]} s={[0.1, 0.04, 0.44]} c="#c9a13a" ink={1.02} />
       {/* wastebasket under the desk, with crumpled paper */}
       <Inked geo={<cylinderGeometry args={[0.14, 0.11, 0.34, 16, 1, true]} />} color="#6a6a6a" pos={[0.62, 0.17, -1.45]} ink={1.04} />
-      <S p={[0.62, 0.36, -1.45]} r={0.07} c="#e9e0c8" ink={1.05} />
-      <S p={[0.57, 0.3, -1.5]} r={0.06} c="#dcd2b4" ink={1.05} />
-      <S p={[0.66, 0.31, -1.42]} r={0.05} c="#efe7d2" ink={1.05} />
+      <Inked geo={<primitive object={crumpled(3, 0.085)} attach="geometry" />} color="#ece4cc" pos={[0.62, 0.36, -1.45]} rot={[0.4, 0.7, 0.2]} ink={1.04} />
+      <Inked geo={<primitive object={crumpled(5, 0.065)} attach="geometry" />} color="#e2d8bd" pos={[0.56, 0.3, -1.52]} rot={[0.1, 1.3, 0.5]} ink={1.04} />
+      <Inked geo={<primitive object={crumpled(9, 0.05)} attach="geometry" />} color="#f1e9d4" pos={[0.67, 0.31, -1.41]} rot={[0.9, 0.2, 0.1]} ink={1.04} />
+      <Inked geo={<primitive object={crumpled(12, 0.06)} attach="geometry" />} color="#ece4cc" pos={[0.9, 0.06, -1.1]} rot={[1.2, 0.3, 0.6]} ink={1.04} />
 
       {/* ---- potted plant by the door ---- */}
       <C p={[1.6, 0.22, -1.9]} r={0.2} h={0.36} c="#8a4b2e" seg={14} />
       {[[0, 0.55, 0, 0.3], [0.14, 0.68, 0.08, -0.2], [-0.14, 0.64, -0.08, 0.5], [0.06, 0.82, -0.1, 0.1]].map(([dx, dy, dz, ry], i) => (
-        <Inked key={'lf' + i} geo={<coneGeometry args={[0.16, 0.44, 6]} />} color="#3f7a3a" pos={[1.6 + dx, dy, -1.9 + dz]} rot={[0.3, ry, 0.6]} ink={1.05} />
+        <Inked key={'lf' + i} geo={<sphereGeometry args={[0.14, 12, 8]} />} color="#3f7a3a" pos={[1.6 + dx, dy, -1.9 + dz]} rot={[0.3, ry, 0.6]} scale={[0.5, 1.1, 0.18]} ink={1.05} />
       ))}
 
       {/* ---- hanging lamp over the desk ---- */}
-      <C p={[0.1, 3.1, -1.5]} r={0.008} h={0.8} c="#2a2a2a" seg={6} ink={0} />
-      <Inked geo={<coneGeometry args={[0.36, 0.28, 22, 1, true]} />} color="#e8d3a0" pos={[0.1, 2.6, -1.5]} rot={[Math.PI, 0, 0]} ink={1.04} />
-      <mesh position={[0.1, 2.5, -1.5]}>
-        <sphereGeometry args={[0.08, 12, 8]} />
-        <meshBasicMaterial color="#fff1c4" />
-      </mesh>
+      <group position={[0.1, 3.7, -1.5]} rotation={[0, 0, Math.sin(f / 50) * 0.025]}>
+        <C p={[0, -0.5, 0]} r={0.008} h={1.0} c="#2a2a2a" seg={6} ink={0} />
+        <Inked geo={<coneGeometry args={[0.36, 0.28, 22, 1, true]} />} color="#e8d3a0" pos={[0, -1.1, 0]} rot={[Math.PI, 0, 0]} ink={1.04} />
+        <mesh position={[0, -1.2, 0]}>
+          <sphereGeometry args={[0.08, 12, 8]} />
+          <meshBasicMaterial color="#8a7a5a" />
+        </mesh>
+      </group>
 
     </>
   );
 };
 
-// Still composition: one room view, full 1080x1920 frame.
-export const StyleRoom = () => (
-  <AbsoluteFill style={{background: '#1e1510'}}>
-    <ThreeCanvas width={1080} height={1920} shadows onCreated={level} camera={{position: [0, 1.6, 4.8], fov: 58}}>
-      <RoomScene />
-    </ThreeCanvas>
-  </AbsoluteFill>
-);
+// Still composition: one room view, full 1080x1920 frame. The frame drives the clock, blinds and lamp.
+export const StyleRoom = () => {
+  const f = useCurrentFrame();
+  return (
+    <AbsoluteFill style={{background: '#1e1510'}}>
+      <ThreeCanvas width={1080} height={1920} shadows onCreated={level} camera={{position: [0, 1.6, 4.8], fov: 58}}>
+        <RoomScene f={f} />
+      </ThreeCanvas>
+    </AbsoluteFill>
+  );
+};
