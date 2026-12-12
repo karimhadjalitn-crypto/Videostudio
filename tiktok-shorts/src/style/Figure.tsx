@@ -18,6 +18,9 @@ export type Look = {
   // right arm gesture: 'hang' (default) or 'point' (forward, index out)
   arm?: 'hang' | 'point';
   badge?: boolean; // gold badge on the chest
+  pose?: 'stand' | 'hips' | 'lean'; // hands on hips, or weight leaning forward
+  epaulettes?: boolean; // shoulder boards
+  lapels?: boolean; // coat lapels
   chain?: boolean; // hanging chain across the chest
 };
 
@@ -59,6 +62,7 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
   const arms = [-1, 1].map((side) => {
     const sw = -phase * side;
     let target: [number, number] = [0.04 + sw * 0.1, 1.2];
+    if (look.pose === 'hips') target = [0.08 + sw * 0.03, 1.02];
     if (side === 1 && look.arm === 'point') target = [0.8, 1.85];
     const wrist = ik([0, SHOULDER_Y], target, 0.42, 0.4);
     return {side, elbow: wrist, wrist: target};
@@ -70,7 +74,7 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
       {/* legs */}
       {legs.map(({side, knee, ankle}) => (
         <group key={'leg' + side}>
-          <Limb a={[side * 0.14, hipY, 0]} b={[side * 0.14, knee[1], knee[0]]} r={0.07} color={look.trousers} />
+          <Limb a={[side * 0.14, hipY, 0]} b={[side * 0.14, knee[1], knee[0]]} r={0.07} color={look.trousers} ink={1.35} />
           <Limb a={[side * 0.14, knee[1], knee[0]]} b={[side * 0.14, ankle[1], ankle[0]]} r={0.065} color={look.trousers} />
           {/* shoe */}
           <Inked
@@ -84,8 +88,14 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
       ))}
 
       {/* coat and belt */}
-      <group position={[0, TORSO_Y, 0]}>
+      <group position={[0, TORSO_Y, 0]} rotation={[look.pose === 'lean' ? 0.09 : 0, 0, 0]}>
         <Torso color={look.coat} dark={look.dark ?? '#2a1d18'} />
+        {look.lapels && [-1, 1].map((side) => (
+          <Inked key={'lap' + side} geo={<boxGeometry args={[0.08, 0.36, 0.03]} />} color="#f2ead9" pos={[side * 0.13, 0.22, 0.25]} rot={[0, 0, side * -0.3]} ink={1.05} />
+        ))}
+        {look.epaulettes && [-1, 1].map((side) => (
+          <Inked key={'ep' + side} geo={<boxGeometry args={[0.2, 0.05, 0.2]} />} color="#c9a13a" pos={[side * 0.3, 0.4, 0]} ink={1.08} />
+        ))}
         {/* gold belt buckle */}
         <Inked geo={<boxGeometry args={[0.08, 0.06, 0.03]} />} color="#c9a13a" pos={[0, -0.12, 0.27]} ink={1.1} />
       </group>
@@ -106,8 +116,8 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
         const wr: [number, number, number] = [side * 0.42, wrist[1], wrist[0]];
         return (
           <group key={'arm' + side}>
-            <Limb a={sh} b={el} r={0.055} color={look.coat} />
-            <Limb a={el} b={wr} r={0.05} color={look.coat} />
+            <Limb a={sh} b={el} r={0.055} color={look.coat} ink={1.35} />
+            <Limb a={el} b={wr} r={0.05} color={look.coat} ink={1.35} />
             <Inked geo={<sphereGeometry args={[0.095, 14, 12]} />} color="#ffffff" pos={[wr[0], wr[1], wr[2]]} ink={1.25} />
           </group>
         );
