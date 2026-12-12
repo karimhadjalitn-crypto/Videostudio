@@ -181,6 +181,84 @@ const drawHair = (g: CanvasRenderingContext2D, color: string) => {
   g.stroke();
 };
 
+// Teardrop with the tip up: sweat and tears. World-up coordinates, like the rest of the head.
+const teardrop = (g: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, alpha: number) => {
+  if (alpha <= 0.01) return;
+  g.save();
+  g.globalAlpha = Math.min(1, alpha);
+  g.beginPath();
+  g.moveTo(x, y + 2 * r);
+  g.quadraticCurveTo(x + r, y + r * 1.1, x + r, y);
+  g.arc(x, y, r, 0, Math.PI, true);
+  g.quadraticCurveTo(x - r, y + r * 1.1, x, y + 2 * r);
+  g.fillStyle = fill;
+  g.fill();
+  g.lineWidth = 0.012;
+  g.strokeStyle = INK;
+  g.stroke();
+  g.restore();
+};
+
+// Extra cues in head space: flushed cheeks, a pulsing red temple with veins, a sweat drop and tears.
+// They tilt with the head. Timing comes from p.time, so the pulse and the drip move continuously.
+const drawHeadFx = (g: CanvasRenderingContext2D, p: Pose, dx: number) => {
+  const beat = Math.pow(Math.max(0, Math.sin(2 * Math.PI * 1.2 * p.time)), 6); // short heartbeat-like pulse
+  if (p.flush > 0.02) {
+    g.save();
+    g.globalAlpha = 0.65 * p.flush;
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(s * 0.25 + dx, -0.1, 0.075, 0.05, 0, 0, Math.PI * 2);
+      g.fillStyle = '#e0524a';
+      g.fill();
+    }
+    g.restore();
+  }
+  if (p.vein > 0.02) {
+    for (const s of [-1, 1]) {
+      const cx = s * 0.3;
+      const cy = 0.1;
+      g.save();
+      g.beginPath();
+      g.arc(0, 0, HR, 0, Math.PI * 2);
+      g.clip();
+      g.globalAlpha = p.vein * (0.45 + 0.35 * beat);
+      g.beginPath();
+      g.ellipse(cx, cy, 0.07 + 0.02 * beat, 0.085 + 0.02 * beat, 0, 0, Math.PI * 2);
+      g.fillStyle = '#d2271f';
+      g.fill();
+      g.globalAlpha = p.vein;
+      g.strokeStyle = '#6e0c0c';
+      g.lineCap = 'round';
+      g.lineWidth = 0.014 + 0.008 * beat;
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.lineTo(cx + s * 0.12, cy + 0.06);
+      g.moveTo(cx, cy);
+      g.lineTo(cx + s * 0.1, cy - 0.05);
+      g.moveTo(cx, cy);
+      g.lineTo(cx + s * 0.05, cy + 0.12);
+      g.stroke();
+      g.restore();
+    }
+  }
+  if (p.sweat > 0.02) {
+    const ph = (p.time * 0.55) % 1; // a bead forms at the top right, slides out and drops
+    const wob = Math.sin(p.time * 9) * 0.006; // small nervous shiver
+    const x = 0.3 + wob + ph * 0.1;
+    const y = 0.3 - ph * 0.2;
+    const a = p.sweat * (ph < 0.8 ? 1 : Math.max(0, (1 - ph) / 0.2));
+    teardrop(g, x, y, 0.035, '#9fdcf2', a);
+  }
+  if (p.tear > 0.02) {
+    for (const s of [-1, 1]) {
+      const ph = (p.time * 0.45 + (s > 0 ? 0.5 : 0)) % 1;
+      const a = p.tear * (ph < 0.75 ? 1 : (1 - ph) / 0.25);
+      teardrop(g, s * 0.15 + dx, -0.03 - ph * 0.2, 0.024, '#9fdcf2', a);
+    }
+  }
+};
+
 const drawFace = (g: CanvasRenderingContext2D, p: Pose, look: StickLook, dx: number) => {
   // brows: thick and clear; lift raises both, slant pulls the inner ends down (anger)
   const [lift, slant] = p.brow;
@@ -189,10 +267,11 @@ const drawFace = (g: CanvasRenderingContext2D, p: Pose, look: StickLook, dx: num
     const ex = s * 0.15 + dx;
     const ey = 0.04;
     const lid = p.lid[s < 0 ? 0 : 1];
-    // eye
-    const ry = Math.max(0.012, 0.045 * (1 - lid * 0.9));
+    // eye: pupil size and squint change its shape, the lid covers part of it
+    const rx = 0.045 * p.pupil;
+    const ry = Math.max(0.012, 0.045 * p.pupil * (1 - lid * 0.9) * (1 - p.squint * 0.4));
     g.beginPath();
-    g.ellipse(ex + p.gaze[0] * 0.025, ey + p.gaze[1] * 0.02, 0.045, ry, 0, 0, Math.PI * 2);
+    g.ellipse(ex + p.gaze[0] * 0.025, ey + p.gaze[1] * 0.02, rx, ry, 0, 0, Math.PI * 2);
     g.fillStyle = INK;
     g.fill();
     // heavy lid line, sinks as the eye closes
@@ -203,30 +282,54 @@ const drawFace = (g: CanvasRenderingContext2D, p: Pose, look: StickLook, dx: num
     g.lineTo(ex + 0.07, ey + 0.055 - lid * 0.1);
     g.stroke();
     // brow
-    const bo: [number, number] = [s * 0.25 + dx, 0.17 + lift * 0.05 - slant * 0.02];
-    const bi: [number, number] = [s * 0.07 + dx, 0.17 + lift * 0.05 + slant * 0.08];
+    // each side gets its own lift (asym). slant > 0 pulls the inner end down (anger), < 0 up (sorrow)
+    const liftS = lift + p.asym * s * 0.5;
+    const bo: [number, number] = [s * 0.25 + dx, 0.17 + liftS * 0.09 + slant * 0.03];
+    const bi: [number, number] = [s * 0.07 + dx, 0.17 + liftS * 0.09 - slant * 0.1];
     stroke(g, [bo, bi], 0.055);
+  }
+  // nose wrinkle: two short creases either side of the bridge
+  if (p.nose > 0.02) {
+    g.globalAlpha = Math.min(1, p.nose);
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(dx + s * 0.03, -0.01);
+      g.quadraticCurveTo(dx + s * 0.07, 0.03, dx + s * 0.1, -0.04);
+      g.lineWidth = 0.022;
+      g.strokeStyle = INK;
+      g.stroke();
+    }
+    g.globalAlpha = 1;
   }
   // mouth: corners follow the mouth value, open mouth is a filled shape with teeth
   const cy = -0.2 + p.mouth * 0.035;
   const ctrl = cy - p.mouth * 0.07;
   const x0 = dx - 0.11;
   const x1 = dx + 0.11;
-  if (p.open > 0.05) {
+  // one-sided mouth: the corner on the side asym points to is raised (smirk, sneer)
+  const yL = cy - 0.05 * Math.max(0, -p.asym);
+  const yR = cy - 0.05 * Math.max(0, p.asym);
+  if (p.open > 0.6 && Math.abs(p.mouth) < 0.35) {
+    // surprise: a round open mouth, no teeth
     g.beginPath();
-    g.moveTo(x0, cy);
-    g.quadraticCurveTo(dx, ctrl, x1, cy);
-    g.quadraticCurveTo(dx, ctrl - p.open * 0.16, x0, cy);
+    g.ellipse(dx, cy - 0.04, 0.075, 0.035 + 0.075 * p.open, 0, 0, Math.PI * 2);
+    g.fillStyle = INK;
+    g.fill();
+  } else if (p.open > 0.05) {
+    g.beginPath();
+    g.moveTo(x0, yL);
+    g.quadraticCurveTo(dx, ctrl, x1, yR);
+    g.quadraticCurveTo(dx, ctrl - p.open * 0.16, x0, yL);
     g.closePath();
     g.fillStyle = INK;
     g.fill();
-    if (p.open > 0.5) {
+    if (p.open > 0.5 && p.mouth > 0.3) {
       const topMid = 0.5 * (cy + ctrl);
       g.fillStyle = '#ffffff';
       g.fillRect(dx - 0.07, topMid - 0.035, 0.14, 0.035);
     }
   } else {
-    stroke(g, [[x0, cy], [dx, ctrl], [x1, cy]], 0.05);
+    stroke(g, [[x0, yL], [dx, ctrl], [x1, yR]], 0.05);
   }
   if (look.moustache) {
     g.lineCap = 'round';
@@ -858,6 +961,7 @@ export const drawStick = (g: CanvasRenderingContext2D, p: Pose, look: StickLook)
   g.stroke();
   drawHat(g, look);
   drawFace(g, p, look, p.yaw * 0.12);
+  drawHeadFx(g, p, p.yaw * 0.12);
   g.restore();
 
   g.restore();

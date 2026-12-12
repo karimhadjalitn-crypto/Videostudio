@@ -14,9 +14,9 @@ const level = (state: any) => {
   c.lookAt(c.position.x, c.position.y, c.position.z - 1);
 };
 
-const speakerLook: StickLook = {garment: 'jacket', knit: '#2e4a6a', accent: '#e0b040', hat: 'cap', hatColor: '#1f2a44', moustache: true, badge: true};
-const listenerLook: StickLook = {garment: 'vest', knit: '#e8862a', accent: '#d7dde2', hat: 'beanie', hatColor: '#7a3f22', glasses: true};
-const smugLook: StickLook = {garment: 'knit', pattern: 'fairisle', knit: '#8a2e2e', accent: '#f0e2c0', hat: 'fedora', hatColor: '#2a2420', chain: true};
+export const speakerLook: StickLook ={garment: 'jacket', knit: '#2e4a6a', accent: '#e0b040', hat: 'cap', hatColor: '#1f2a44', moustache: true, badge: true};
+export const listenerLook: StickLook ={garment: 'vest', knit: '#e8862a', accent: '#d7dde2', hat: 'beanie', hatColor: '#7a3f22', glasses: true};
+export const smugLook: StickLook ={garment: 'knit', pattern: 'fairisle', knit: '#8a2e2e', accent: '#f0e2c0', hat: 'fedora', hatColor: '#2a2420', chain: true};
 
 // hands: [left, right] as [x, y]; x from the body's centre line, y height in figure units.
 // speaker: explains with a raised hand, points out, a flat-palm beat, then settles
@@ -52,11 +52,23 @@ const SMUG: Key[] = [
   {t: 8, p: {}},
 ];
 
-const poseAt = (keys: Key[], t: number): Pose => {
+// seed shifts the idle motion per figure, so the three never move in step.
+export const poseAt = (keys: Key[], t: number, seed = 0): Pose => {
   const body = sample(keys, t);
   const head = sample(keys, Math.max(0, t - 0.12));
   const b = blinkAt(t);
-  return {...body, lid: [Math.max(body.lid[0], b), Math.max(body.lid[1], b)], yaw: head.yaw, tilt: head.tilt};
+  // idle life: the gaze drifts slowly and the torso breathes
+  const dgx = 0.05 * Math.sin(t * 0.7 + seed);
+  const dgy = 0.03 * Math.sin(t * 0.5 + seed * 2);
+  return {
+    ...body,
+    lid: [Math.max(body.lid[0], b), Math.max(body.lid[1], b)],
+    yaw: head.yaw,
+    tilt: head.tilt,
+    gaze: [body.gaze[0] + dgx, body.gaze[1] + dgy],
+    lean: body.lean + 0.01 * Math.sin(t * 2.1 + seed),
+    time: t,
+  };
 };
 
 // Figures stand in the room: drawn at 3.25 units, so scaled to about 1.6 m, a little in front of the back wall.
@@ -68,8 +80,8 @@ export const ActingFigures = ({frame}: {frame: number}) => {
   return (
     <group position={[0, 0, FIG_Z]} scale={FIG_S}>
       <StickFigure look={speakerLook} x={-1.7} pose={poseAt(SPEAKER, t)} />
-      <StickFigure look={listenerLook} x={0} pose={poseAt(LISTENER, t)} />
-      <StickFigure look={smugLook} x={1.7} pose={poseAt(SMUG, t)} />
+      <StickFigure look={listenerLook} x={0} pose={poseAt(LISTENER, t, 1)} />
+      <StickFigure look={smugLook} x={1.7} pose={poseAt(SMUG, t, 2)} />
     </group>
   );
 };
