@@ -28,3 +28,8 @@ Dieses Dokument ist die Quelle für alle Figuren und Videos. Neue Feedback-Punkt
 - Augen führen den Kopf an (Augen vor Kopf, etwa 0,1 bis 0,2 s).
 - Ausdrucksübergänge springen nicht.
 - Blinzeln alle 0,5 bis 2,3 s.
+
+## Stil-Vergleichsblatt (Feedback des Nutzers)
+- Die 3D-Testszenen (StyleS1–S6) sind weit weg von den Referenzen. Der Nutzer will den Stil wie in den Referenzen.
+- Schatten wirken bei keiner Szene sinnvoll (flache Schatten-Scheiben, kein Lichtbezug).
+- Der Assistent hat nur technisch geprüft und den Stil-Abgleich nicht vor der Übergabe gemacht. Das wird künftig vor jeder Übergabe getan: Referenz und neue Szene nebeneinander, Abweichungen benennen.
