@@ -41,7 +41,7 @@ export const Root: React.FC = () => (
     <Composition id="StyleS7" component={StyleS7} durationInFrames={120} fps={30} width={1080} height={1920} />
     <Composition id="StyleFigures" component={StyleFigures} durationInFrames={1} fps={30} width={1080} height={1920} />
     <Composition id="StyleActing" component={StyleActing} durationInFrames={240} fps={30} width={1080} height={1920} />
-    <Composition id="StyleEmotions" component={StyleEmotions} durationInFrames={720} fps={30} width={1080} height={1920} />
+    <Composition id="StyleEmotions" component={StyleEmotions} durationInFrames={960} fps={30} width={1080} height={1920} />
     <Composition id="StyleRoom" component={StyleRoom} durationInFrames={1} fps={30} width={1080} height={1920} />
   </>
 );

@@ -60,12 +60,19 @@ export const poseAt = (keys: Key[], t: number, seed = 0): Pose => {
   // idle life: the gaze drifts slowly and the torso breathes
   const dgx = 0.05 * Math.sin(t * 0.7 + seed);
   const dgy = 0.03 * Math.sin(t * 0.5 + seed * 2);
+  const w = 2 * Math.PI;
+  // while an emotion holds, it keeps moving: the head bobs, the lip trembles, the eyes jitter
+  const bobT = body.bob * 0.09 * Math.sin(w * 2.2 * t + seed);
+  const quiverT = body.quiver * 0.1 * Math.sin(w * 6.5 * t + seed);
+  const shakeX = body.shake * 0.05 * Math.sin(w * 9 * t + seed);
+  const shakeY = body.shake * 0.03 * Math.sin(w * 7 * t + seed * 3);
   return {
     ...body,
     lid: [Math.max(body.lid[0], b), Math.max(body.lid[1], b)],
     yaw: head.yaw,
-    tilt: head.tilt,
-    gaze: [body.gaze[0] + dgx, body.gaze[1] + dgy],
+    tilt: head.tilt + bobT,
+    gaze: [body.gaze[0] + dgx + shakeX, body.gaze[1] + dgy + shakeY],
+    mouth: Math.max(-1, Math.min(1, body.mouth + quiverT)),
     lean: body.lean + 0.01 * Math.sin(t * 2.1 + seed),
     time: t,
   };

@@ -245,10 +245,10 @@ const drawHeadFx = (g: CanvasRenderingContext2D, p: Pose, dx: number) => {
   if (p.sweat > 0.02) {
     const ph = (p.time * 0.55) % 1; // a bead forms at the top right, slides out and drops
     const wob = Math.sin(p.time * 9) * 0.006; // small nervous shiver
-    const x = 0.3 + wob + ph * 0.1;
-    const y = 0.3 - ph * 0.2;
+    const x = 0.34 + wob + ph * 0.1;
+    const y = 0.32 - ph * 0.22;
     const a = p.sweat * (ph < 0.8 ? 1 : Math.max(0, (1 - ph) / 0.2));
-    teardrop(g, x, y, 0.035, '#9fdcf2', a);
+    teardrop(g, x, y, 0.06, '#9fdcf2', a);
   }
   if (p.tear > 0.02) {
     for (const s of [-1, 1]) {
@@ -936,7 +936,7 @@ export const drawStick = (g: CanvasRenderingContext2D, p: Pose, look: StickLook)
   ];
   for (const [s, hand] of arms) {
     const sh: [number, number] = [s * 0.36, SH_Y + UP];
-    const {elbow, wrist} = reach(sh[0], sh[1], hand[0], hand[1], 0.52, 0.5, s);
+    const {elbow, wrist} = reach(sh[0], sh[1], hand[0], hand[1], 0.42, 0.4, s);
     stroke(g, [sh, elbow, wrist], 0.056);
     disc(g, wrist[0], wrist[1], 0.085, '#ffffff', 0.025);
   }

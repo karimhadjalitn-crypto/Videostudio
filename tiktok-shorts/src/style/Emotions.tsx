@@ -7,7 +7,7 @@ import {Emotion, emotionTimeline} from './acting';
 import {RoomScene} from './Room';
 import {speakerLook, listenerLook, smugLook, poseAt} from './Acting';
 
-// Emotion reel: all 16 emotions, each held for 1.5 s, on all three figures.
+// Emotion reel: all 16 emotions, each held for 2 s, on all three figures.
 // The figures are offset in the list, so at any moment the three show three different emotions.
 // Close camera on the faces, so the brows, lids, mouth and the added cues (sweat, vein, tears) read.
 
@@ -15,7 +15,7 @@ const ORDER: Emotion[] = [
   'neutral', 'happy', 'laugh', 'smug', 'contempt', 'proud', 'angry', 'sad',
   'worried', 'shame', 'embarrassed', 'disgust', 'confused', 'bored', 'scared', 'surprised',
 ];
-const HOLD = 1.5;
+const HOLD = 2.0;
 const rotate = (list: Emotion[], by: number) => list.slice(by).concat(list.slice(0, by));
 
 const SPEAKER_KEYS = emotionTimeline(rotate(ORDER, 0), HOLD);

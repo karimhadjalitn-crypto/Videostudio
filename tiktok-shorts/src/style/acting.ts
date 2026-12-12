@@ -1,5 +1,6 @@
-// Acting: keyframed pose for face, head and hands. Values move continuously between keys
-// (smootherstep), so nothing jumps. Head follows the gaze with a short lag.
+// Acting: keyframed pose for face, head and hands. Values move between keys (smootherstep), so
+// nothing jumps. Each emotion has a quick attack with a small overshoot, then settles, and some
+// emotions keep moving while they hold (quiver, shake, bob). Head follows the gaze with a short lag.
 
 import {FaceP} from './face';
 
@@ -20,20 +21,24 @@ export type Pose = {
   vein: number; // 0..1 red, pulsing temple with visible veins (anger)
   sweat: number; // 0..1 sweat drop at the top right of the head, dripping (embarrassment, worry)
   tear: number; // 0..1 tear running from the eyes (sorrow, shame)
+  quiver: number; // 0..1 lower lip trembles (sorrow, fear, shame)
+  shake: number; // 0..1 quick eye jitter (fear, anger)
+  bob: number; // 0..1 head bobs up and down (laughing, pride, embarrassment)
   time: number; // seconds: drives the pulse, the drip and the micro motion; set by the caller
   hands: [[number, number], [number, number]]; // [left, right] wrist targets as [x, y] in figure units, x from the body centre line
 };
 
 export const REST: Pose = {
   brow: [0, 0], asym: 0, lid: [0, 0], squint: 0, pupil: 1, mouth: 0, open: 0, nose: 0, gaze: [0, 0],
-  yaw: 0, tilt: 0, lean: 0, flush: 0, vein: 0, sweat: 0, tear: 0, time: 0,
-  hands: [[-0.4, 0.86], [0.4, 0.86]],
+  yaw: 0, tilt: 0, lean: 0, flush: 0, vein: 0, sweat: 0, tear: 0, quiver: 0, shake: 0, bob: 0, time: 0,
+  hands: [[-0.42, 0.98], [0.42, 0.98]],
 };
 
 export type Key = {t: number; p: Partial<Pose>};
 
 const ease = (x: number) => x * x * x * (x * (x * 6 - 15) + 10);
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const clamp1 = (x: number) => Math.max(-1, Math.min(1, x));
 const mix2 = (a: [number, number], b: [number, number], k: number): [number, number] => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
 
 const mixPose = (a: Pose, b: Pose, k: number): Pose => ({
@@ -53,6 +58,9 @@ const mixPose = (a: Pose, b: Pose, k: number): Pose => ({
   vein: lerp(a.vein, b.vein, k),
   sweat: lerp(a.sweat, b.sweat, k),
   tear: lerp(a.tear, b.tear, k),
+  quiver: lerp(a.quiver, b.quiver, k),
+  shake: lerp(a.shake, b.shake, k),
+  bob: lerp(a.bob, b.bob, k),
   time: b.time,
   hands: [mix2(a.hands[0], b.hands[0], k), mix2(a.hands[1], b.hands[1], k)],
 });
@@ -69,36 +77,47 @@ export const sample = (keys: Key[], t: number): Pose => {
   return full[full.length - 1].p;
 };
 
-// Named emotions. Each is a full expression that the keyed timeline can blend into and out of.
-// The values are deliberately strong so each one reads at phone size.
+// Named emotions. Strong values, so each one reads at phone size.
+// quiver / shake / bob are amplitudes for movement while the emotion holds.
 export const EMOTIONS = {
   neutral: {},
-  happy: {brow: [0.25, -0.1], mouth: 0.9, open: 0.25, squint: 0.7, flush: 0.12},
-  laugh: {brow: [0.45, -0.25], mouth: 1, open: 0.9, squint: 1, lean: 0.05, flush: 0.2, tilt: -0.08},
-  smug: {brow: [0.4, 0.3], asym: 0.8, lid: [0.5, 0.15], mouth: 0.6, open: 0, yaw: -0.2},
-  angry: {brow: [-0.5, 0.95], mouth: -0.7, open: 0.45, lid: [0.25, 0.25], pupil: 0.8, flush: 0.7, vein: 1, lean: 0.05},
-  contempt: {brow: [0.2, 0.3], asym: -0.8, lid: [0.4, 0.1], mouth: -0.3, open: 0, yaw: 0.15},
-  sad: {brow: [0.15, -0.9], mouth: -0.9, open: 0, lid: [0.35, 0.35], tear: 0.8, lean: 0.06, gaze: [0, -0.4]},
-  worried: {brow: [0.3, -0.8], mouth: -0.45, open: 0.1, lid: [0.1, 0.1], sweat: 1, gaze: [-0.2, 0]},
-  scared: {brow: [0.95, -0.8], lid: [-0.5, -0.5], pupil: 0.45, mouth: -0.2, open: 0.7, flush: 0, lean: -0.05},
-  surprised: {brow: [1, 0], lid: [-0.6, -0.6], pupil: 0.6, mouth: 0, open: 0.85, lean: -0.04},
-  embarrassed: {brow: [0.2, -0.6], lid: [0.5, 0.6], gaze: [-0.6, -0.4], mouth: -0.4, open: 0, flush: 1, sweat: 1, tilt: -0.15, yaw: -0.2, asym: 0.2, lean: 0.08},
-  disgust: {brow: [-0.4, 0.7], nose: 1, mouth: -0.85, open: 0, asym: -0.4, lid: [0.3, 0.6], tilt: 0.05},
-  shame: {brow: [0.2, -0.6], mouth: -0.7, open: 0, tilt: -0.25, lean: 0.12, gaze: [-0.3, -0.9], lid: [0.4, 0.4], tear: 0.4},
-  confused: {brow: [0.5, 0.2], asym: -0.6, lid: [0.3, 0.1], mouth: -0.3, open: 0.15, tilt: 0.2},
-  bored: {brow: [-0.1, 0], lid: [0.8, 0.8], mouth: -0.2, open: 0, gaze: [0.3, -0.2], tilt: 0.1},
-  proud: {brow: [0.2, 0], mouth: 0.8, open: 0, lean: 0.08, lid: [0.2, 0.2], gaze: [0, 0.2], tilt: -0.05},
+  happy: {brow: [0.35, -0.1], mouth: 0.9, open: 0.25, squint: 0.7, flush: 0.15, bob: 0.4},
+  laugh: {brow: [0.5, -0.3], mouth: 1, open: 1, squint: 1, lean: 0.07, flush: 0.25, tilt: -0.1, bob: 1},
+  smug: {brow: [0.5, 0.3], asym: 0.9, lid: [0.5, 0.15], mouth: 0.7, open: 0, yaw: -0.22},
+  contempt: {brow: [0.25, 0.35], asym: -0.9, lid: [0.45, 0.1], mouth: -0.35, open: 0, yaw: 0.15},
+  proud: {brow: [0.3, 0], mouth: 0.9, open: 0, lean: 0.1, lid: [0.2, 0.2], gaze: [0, 0.25], tilt: -0.06, bob: 0.2},
+  angry: {brow: [-0.6, 1], mouth: -0.8, open: 0.55, lid: [0.25, 0.25], pupil: 0.75, flush: 0.8, vein: 1, lean: 0.06, shake: 0.3},
+  sad: {brow: [0.2, -1], mouth: -1, open: 0, lid: [0.4, 0.4], tear: 1, lean: 0.07, gaze: [0, -0.45], quiver: 1},
+  worried: {brow: [0.4, -0.9], mouth: -0.55, open: 0.1, lid: [0.1, 0.1], sweat: 1, gaze: [-0.25, 0], quiver: 0.4, shake: 0.2},
+  scared: {brow: [1, -0.9], lid: [-0.6, -0.6], pupil: 0.4, mouth: -0.25, open: 0.8, flush: 0, lean: -0.06, shake: 1, quiver: 0.5},
+  surprised: {brow: [1, 0], lid: [-0.7, -0.7], pupil: 0.6, mouth: 0, open: 0.9, lean: -0.05},
+  embarrassed: {brow: [0.25, -0.7], lid: [0.55, 0.65], gaze: [-0.6, -0.45], mouth: -0.45, open: 0, flush: 1, sweat: 1, tilt: -0.15, yaw: -0.22, asym: 0.25, lean: 0.08, bob: 0.3},
+  disgust: {brow: [-0.5, 0.8], nose: 1, mouth: -0.9, open: 0, asym: -0.45, lid: [0.35, 0.65], tilt: 0.06},
+  shame: {brow: [0.25, -0.7], mouth: -0.75, open: 0, tilt: -0.25, lean: 0.14, gaze: [-0.3, -0.9], lid: [0.45, 0.45], tear: 0.5, quiver: 0.5},
+  confused: {brow: [0.6, 0.25], asym: -0.7, lid: [0.3, 0.1], mouth: -0.35, open: 0.15, tilt: 0.22},
+  bored: {brow: [-0.15, 0], lid: [0.85, 0.85], mouth: -0.25, open: 0, gaze: [0.3, -0.25], tilt: 0.12},
 } satisfies Record<string, Partial<Pose>>;
 
 export type Emotion = keyof typeof EMOTIONS;
 
-// A timeline in which each emotion holds for `hold` seconds, with a short blend into it.
+// Attack overshoot: the peak is pushed a little past the target, then it settles back.
+const overshoot = (p: Partial<Pose>): Partial<Pose> => {
+  const q: Partial<Pose> = {...p};
+  if (p.brow) q.brow = [clamp1(p.brow[0] * 1.2), clamp1(p.brow[1] * 1.2)];
+  if (p.mouth !== undefined) q.mouth = clamp1(p.mouth * 1.2);
+  if (p.asym !== undefined) q.asym = clamp1(p.asym * 1.2);
+  if (p.open !== undefined) q.open = Math.min(1, p.open * 1.15);
+  return q;
+};
+
+// Each emotion: a fast attack (attack seconds) into an overshoot, a short settle, then the hold.
 // Every figure gets its own offset in the list, so all three show different emotions at once.
-export const emotionTimeline = (order: Emotion[], hold: number, blend = 0.45): Key[] => {
+export const emotionTimeline = (order: Emotion[], hold: number, attack = 0.2): Key[] => {
   const keys: Key[] = [{t: 0, p: {}}];
   order.forEach((e, i) => {
     const start = i * hold;
-    keys.push({t: start + blend, p: EMOTIONS[e]});
+    keys.push({t: start + attack, p: overshoot(EMOTIONS[e])});
+    keys.push({t: start + attack + 0.2, p: EMOTIONS[e]});
     keys.push({t: start + hold, p: EMOTIONS[e]});
   });
   return keys;
