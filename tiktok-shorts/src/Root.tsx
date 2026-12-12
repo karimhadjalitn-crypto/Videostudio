@@ -15,6 +15,7 @@ import {AschLines, ASCH_FRAMES} from './asch/AschLines';
 import {StyleS1, StyleS2, StyleS3, StyleS4, StyleS5, StyleS6, StyleS7} from './style/Sheet';
 import {StyleRoom} from "./style/Room";
 import {StyleFigures} from "./style/People";
+import {StyleActing} from "./style/Acting";
 
 export const Root: React.FC = () => (
   <>
@@ -38,6 +39,7 @@ export const Root: React.FC = () => (
     <Composition id="StyleS6" component={StyleS6} durationInFrames={1} fps={30} width={1080} height={1920} />
     <Composition id="StyleS7" component={StyleS7} durationInFrames={120} fps={30} width={1080} height={1920} />
     <Composition id="StyleFigures" component={StyleFigures} durationInFrames={1} fps={30} width={1080} height={1920} />
+    <Composition id="StyleActing" component={StyleActing} durationInFrames={240} fps={30} width={1080} height={1920} />
     <Composition id="StyleRoom" component={StyleRoom} durationInFrames={1} fps={30} width={1080} height={1920} />
   </>
 );

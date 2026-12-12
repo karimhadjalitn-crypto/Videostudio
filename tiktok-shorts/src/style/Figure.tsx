@@ -1,6 +1,7 @@
 import React, {useMemo} from 'react';
 import {CanvasTexture} from 'three';
-import {faceTex, Expr} from './face';
+import {faceTex, drawFace, Expr} from './face';
+import {Pose, faceOf} from './acting';
 import {Inked, Limb, Torso, Head} from "./parts";
 
 // Figure: 3D body with a drawn 2D face. Units: head diameter = 1, feet on y = 0, faces +z.
@@ -80,13 +81,15 @@ const TORSO_Y = 1.56;
 const HEAD_Y = 2.72;
 const HEAD_SCALE = 1.25; // references: big head, short body
 
-export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
-  look: Look; x?: number; z?: number; ry?: number; s?: number; walk?: number; expr?: Expr;
+export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr, pose}: {
+  look: Look; x?: number; z?: number; ry?: number; s?: number; walk?: number; expr?: Expr; pose?: Pose;
 }) => {
   const phase = walk === undefined ? 0 : Math.sin(walk * Math.PI * 2);
   const bob = walk === undefined ? 0 : Math.abs(Math.cos(walk * Math.PI * 2)) * 0.035;
   const hipY = HIP_Y + bob;
-  const tex = faceTex(expr ?? look.expr ?? 'neutral');
+  const faceKey = pose ? JSON.stringify(faceOf(pose)) : '';
+  const poseTex = useMemo(() => (pose ? drawFace(faceOf(pose)) : null), [faceKey]);
+  const tex = poseTex ?? faceTex(expr ?? look.expr ?? 'neutral');
   const coatMap = useMemo(() => fabricTex(look.coat), [look.coat]);
   const dark = look.dark ?? '#2a1d18';
   const skin = '#f5f2ea';
@@ -103,6 +106,7 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
     let target: [number, number] = [0.04 + sw * 0.1, 1.2];
     if (look.pose === 'hips') target = [0.08 + sw * 0.03, 1.02];
     if (side === 1 && look.arm === 'point') target = [0.8, 1.85];
+    if (pose) target = pose.hands[side === 1 ? 1 : 0];
     const wrist = ik([0, SHOULDER_Y], target, 0.42, 0.4);
     return {side, elbow: wrist, wrist: target};
   });
@@ -127,7 +131,7 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
       ))}
 
       {/* coat and belt */}
-      <group position={[0, TORSO_Y, 0]} rotation={[look.pose === 'lean' ? 0.09 : 0, 0, 0]}>
+      <group position={[0, TORSO_Y, 0]} rotation={[pose ? pose.lean : look.pose === 'lean' ? 0.09 : 0, 0, 0]}>
         <Torso color="#ffffff" dark={look.dark ?? '#2a1d18'} map={coatMap} />
         {look.lapels && [-1, 1].map((side) => (
           <Inked key={'lap' + side} geo={<boxGeometry args={[0.08, 0.36, 0.03]} />} color="#f2ead9" pos={[side * 0.13, 0.22, 0.25]} rot={[0, 0, side * -0.3]} ink={1.05} />
@@ -163,7 +167,7 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
       })}
 
       {/* head with drawn face */}
-      <group position={[0, HEAD_Y, 0]} scale={HEAD_SCALE}>
+      <group position={[0, HEAD_Y, 0]} rotation={[0, pose ? pose.yaw : 0, pose ? pose.tilt : 0]} scale={HEAD_SCALE}>
         <Head tex={tex} tilt={look.tilt ?? 0} hair={look.hair} hat={look.hat ?? 'none'} hatColor={look.hatColor} />
       </group>
 

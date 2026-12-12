@@ -1,5 +1,8 @@
 import {CanvasTexture} from 'three';
 
+// Parametric drawn face: continuous values for brows, lids, mouth, gaze. Drawn per pose, not per key.
+export type FaceP = {brow: [number, number]; lid: [number, number]; mouth: number; open: number; gaze: [number, number]};
+
 // Drawn 2D face for the white head. The face sits on a flat disc in front of the head sphere,
 // the way the reference figures carry hand-drawn faces on rounded heads.
 export type Expr = 'neutral' | 'smug' | 'laugh' | 'shock' | 'angry' | 'doubt' | 'sad';
@@ -133,4 +136,64 @@ export const faceTex = (expr: Expr): CanvasTexture => {
   const t = new CanvasTexture(c);
   cache.set(expr, t);
   return t;
+};
+
+export const drawFace = (p: FaceP): CanvasTexture => {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  g.clearRect(0, 0, 256, 256);
+  g.strokeStyle = INK;
+  g.fillStyle = INK;
+  g.lineCap = 'round';
+  const eyes = [{x: 92, y: 118, i: 0}, {x: 164, y: 118, i: 1}];
+  for (const e of eyes) {
+    const lid = p.lid[e.i];
+    const ry = Math.max(1.5, 10 * (1 - lid * 0.9));
+    g.beginPath();
+    g.ellipse(e.x + p.gaze[0] * 4, e.y + p.gaze[1] * 3, 10, ry, 0, 0, Math.PI * 2);
+    g.fill();
+    // heavy lid line, sinks as the lid closes
+    g.lineWidth = 9;
+    g.beginPath();
+    g.moveTo(e.x - 17, e.y - 12 + lid * 17);
+    g.lineTo(e.x + 17, e.y - 12 + lid * 17);
+    g.stroke();
+  }
+  // brows (both share lift and slant): lift raises both ends, slant pulls the inner end down
+  for (const e of eyes) {
+    const lift = p.brow[0];
+    const slant = p.brow[1];
+    const inner = e.i === 0 ? e.x + 20 : e.x - 20;
+    const outer = e.i === 0 ? e.x - 20 : e.x + 20;
+    g.lineWidth = 9;
+    g.beginPath();
+    g.moveTo(outer, 78 - lift * 6 - slant * 4);
+    g.lineTo(inner, 84 - lift * 6 + slant * 10);
+    g.stroke();
+  }
+  // mouth: corners follow mouth value, open mouth is a filled shape
+  const corner = 178 - p.mouth * 10;
+  const ctrl = corner + 24 * p.mouth;
+  g.lineWidth = 8;
+  if (p.open > 0.05) {
+    g.beginPath();
+    g.moveTo(96, corner);
+    g.quadraticCurveTo(128, ctrl, 160, corner);
+    g.quadraticCurveTo(128, ctrl + p.open * 60, 96, corner);
+    g.closePath();
+    g.fill();
+    if (p.open > 0.5) {
+      g.fillStyle = '#ffffff';
+      g.fillRect(110, corner + 4, 36, 6);
+      g.fillStyle = INK;
+    }
+  } else {
+    g.beginPath();
+    g.moveTo(96, corner);
+    g.quadraticCurveTo(128, ctrl, 160, corner);
+    g.stroke();
+  }
+  return new CanvasTexture(c);
 };
