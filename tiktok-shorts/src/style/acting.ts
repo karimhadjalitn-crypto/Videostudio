@@ -12,12 +12,12 @@ export type Pose = {
   yaw: number; // head turn
   tilt: number; // head tilt
   lean: number; // torso lean forward (rad)
-  hands: [[number, number], [number, number]]; // [left, right] wrist targets as [z, y] in figure units
+  hands: [[number, number], [number, number]]; // [left, right] wrist targets as [x, y] in figure units, x from the body centre line
 };
 
 export const REST: Pose = {
   brow: [0, 0], lid: [0, 0], mouth: 0, open: 0, gaze: [0, 0],
-  yaw: 0, tilt: 0, lean: 0, hands: [[0.04, 1.2], [0.04, 1.2]],
+  yaw: 0, tilt: 0, lean: 0, hands: [[-0.42, 1.25], [0.42, 1.25]],
 };
 
 export type Key = {t: number; p: Partial<Pose>};

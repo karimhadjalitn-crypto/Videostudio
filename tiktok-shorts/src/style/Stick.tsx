@@ -1,0 +1,392 @@
+import React, {useMemo} from 'react';
+import {CanvasTexture, DoubleSide, MeshBasicMaterial, SRGBColorSpace} from 'three';
+import {Pose} from './acting';
+
+// 2D stick character drawn per frame and placed in the 3D world as a flat card.
+// Round white head with a thick outline and no neck, thin black strokes for arms and legs,
+// white round gloves, a knitted top. Expressions come from the pose, so brows, lids and mouth change smoothly.
+// Coordinates: world units, 1 unit = one body-length tenth; feet at y = 0, head centre at HY.
+
+export const INK = '#120b10';
+export type Hat = 'none' | 'cap' | 'helmet' | 'fedora' | 'beanie';
+export type Knit = 'plain' | 'stripes' | 'vneck' | 'zigzag';
+export type StickLook = {
+  knit: string; // top colour
+  accent: string; // pattern colour
+  pattern: Knit;
+  hat: Hat;
+  hatColor: string;
+  hair?: string;
+  moustache?: boolean;
+  glasses?: boolean;
+  chain?: boolean;
+  badge?: boolean;
+};
+
+export const CARD_W = 2.6; // world units
+export const CARD_H = 3.25;
+const W = 960;
+const H = 1200;
+const PPU = W / CARD_W; // pixels per unit
+const BOTTOM = 0.15; // card bottom sits this far below the floor
+const HY = 2.62; // head centre
+const HR = 0.4; // head radius
+const HIP = 1.12;
+const SH_Y = 2.0; // shoulder height
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+// Two-bone reach: returns elbow and wrist. The elbow bends away from the body's centre line.
+const reach = (sx: number, sy: number, tx: number, ty: number, a: number, b: number, side: number) => {
+  let dx = tx - sx;
+  let dy = ty - sy;
+  let d = Math.hypot(dx, dy);
+  const max = (a + b) * 0.995;
+  if (d > max) {
+    dx *= max / d;
+    dy *= max / d;
+    d = max;
+  }
+  d = Math.max(d, Math.abs(a - b) + 0.01);
+  const base = Math.atan2(dy, dx);
+  const off = Math.acos(clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1));
+  const c1 = base + off;
+  const c2 = base - off;
+  const e1: [number, number] = [sx + a * Math.cos(c1), sy + a * Math.sin(c1)];
+  const e2: [number, number] = [sx + a * Math.cos(c2), sy + a * Math.sin(c2)];
+  const elbow = side * e1[0] >= side * e2[0] ? e1 : e2;
+  const wrist: [number, number] = [sx + d * Math.cos(base), sy + d * Math.sin(base)];
+  return {elbow, wrist};
+};
+
+const stroke = (g: CanvasRenderingContext2D, pts: [number, number][], w: number, color = INK) => {
+  g.strokeStyle = color;
+  g.lineWidth = w;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+  g.stroke();
+};
+
+const disc = (g: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, outline = 0) => {
+  g.beginPath();
+  g.arc(x, y, r, 0, Math.PI * 2);
+  g.fillStyle = fill;
+  g.fill();
+  if (outline) {
+    g.lineWidth = outline;
+    g.strokeStyle = INK;
+    g.stroke();
+  }
+};
+
+const torsoPath = (g: CanvasRenderingContext2D) => {
+  g.beginPath();
+  g.moveTo(-0.22, 2.22);
+  g.quadraticCurveTo(0, 2.3, 0.22, 2.22);
+  g.quadraticCurveTo(0.42, 2.16, 0.4, 1.9);
+  g.quadraticCurveTo(0.38, 1.4, 0.34, 1.0);
+  g.lineTo(-0.34, 1.0);
+  g.quadraticCurveTo(-0.38, 1.4, -0.4, 1.9);
+  g.quadraticCurveTo(-0.42, 2.16, -0.22, 2.22);
+  g.closePath();
+};
+
+const drawHat = (g: CanvasRenderingContext2D, look: StickLook) => {
+  const c = look.hatColor;
+  if (look.hat === 'cap') {
+    g.beginPath();
+    g.arc(0, 0, HR + 0.02, Math.PI * 0.2, Math.PI * 0.8);
+    g.lineTo(-0.36, 0.26);
+    g.closePath();
+    g.fillStyle = c;
+    g.fill();
+    g.lineWidth = 0.04;
+    g.strokeStyle = INK;
+    g.stroke();
+    // peak toward the front
+    g.beginPath();
+    g.moveTo(0.3, 0.3);
+    g.quadraticCurveTo(0.7, 0.32, 0.66, 0.22);
+    g.lineTo(0.3, 0.24);
+    g.closePath();
+    g.fill();
+    g.stroke();
+  } else if (look.hat === 'helmet') {
+    g.beginPath();
+    g.arc(0, 0.02, HR + 0.05, Math.PI * 0.12, Math.PI * 0.88);
+    g.lineTo(-0.44, 0.2);
+    g.closePath();
+    g.fillStyle = c;
+    g.fill();
+    g.lineWidth = 0.04;
+    g.strokeStyle = INK;
+    g.stroke();
+    g.fillStyle = c;
+    g.fillRect(-0.48, 0.2, 0.96, 0.07);
+    g.lineWidth = 0.03;
+    g.strokeRect(-0.48, 0.2, 0.96, 0.07);
+  } else if (look.hat === 'fedora') {
+    g.fillStyle = c;
+    g.lineWidth = 0.035;
+    g.strokeStyle = INK;
+    g.beginPath();
+    g.ellipse(0, 0.36, 0.66, 0.1, 0, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.beginPath();
+    g.moveTo(-0.26, 0.38);
+    g.quadraticCurveTo(-0.28, 0.62, -0.22, 0.66);
+    g.lineTo(0.22, 0.66);
+    g.quadraticCurveTo(0.28, 0.62, 0.26, 0.38);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.fillStyle = INK;
+    g.fillRect(-0.26, 0.42, 0.52, 0.04);
+  } else if (look.hat === 'beanie') {
+    g.beginPath();
+    g.arc(0, 0.02, HR + 0.02, Math.PI * 0.14, Math.PI * 0.86);
+    g.lineTo(-0.4, 0.22);
+    g.closePath();
+    g.fillStyle = c;
+    g.fill();
+    g.lineWidth = 0.04;
+    g.strokeStyle = INK;
+    g.stroke();
+    g.fillStyle = look.accent;
+    g.fillRect(-0.42, 0.2, 0.84, 0.1);
+    g.lineWidth = 0.03;
+    g.strokeRect(-0.42, 0.2, 0.84, 0.1);
+  }
+};
+
+const drawHair = (g: CanvasRenderingContext2D, color: string) => {
+  g.beginPath();
+  g.arc(0, 0, HR, Math.PI * 0.1, Math.PI * 0.9);
+  g.arc(-0.02, 0.06, HR - 0.08, Math.PI * 0.86, Math.PI * 0.1, true);
+  g.closePath();
+  g.fillStyle = color;
+  g.fill();
+  g.lineWidth = 0.03;
+  g.strokeStyle = INK;
+  g.stroke();
+};
+
+const drawFace = (g: CanvasRenderingContext2D, p: Pose, look: StickLook, dx: number) => {
+  // brows: thick and clear; lift raises both, slant pulls the inner ends down (anger)
+  const [lift, slant] = p.brow;
+  g.lineCap = 'round';
+  for (const s of [-1, 1]) {
+    const ex = s * 0.15 + dx;
+    const ey = 0.04;
+    const lid = p.lid[s < 0 ? 0 : 1];
+    // eye
+    const ry = Math.max(0.012, 0.045 * (1 - lid * 0.9));
+    g.beginPath();
+    g.ellipse(ex + p.gaze[0] * 0.025, ey + p.gaze[1] * 0.02, 0.045, ry, 0, 0, Math.PI * 2);
+    g.fillStyle = INK;
+    g.fill();
+    // heavy lid line, sinks as the eye closes
+    g.lineWidth = 0.04;
+    g.strokeStyle = INK;
+    g.beginPath();
+    g.moveTo(ex - 0.07, ey + 0.055 - lid * 0.1);
+    g.lineTo(ex + 0.07, ey + 0.055 - lid * 0.1);
+    g.stroke();
+    // brow
+    const bo: [number, number] = [s * 0.25 + dx, 0.17 + lift * 0.05 - slant * 0.02];
+    const bi: [number, number] = [s * 0.07 + dx, 0.17 + lift * 0.05 + slant * 0.08];
+    stroke(g, [bo, bi], 0.055);
+  }
+  // mouth: corners follow the mouth value, open mouth is a filled shape with teeth
+  const cy = -0.2 + p.mouth * 0.035;
+  const ctrl = cy - p.mouth * 0.07;
+  const x0 = dx - 0.11;
+  const x1 = dx + 0.11;
+  if (p.open > 0.05) {
+    g.beginPath();
+    g.moveTo(x0, cy);
+    g.quadraticCurveTo(dx, ctrl, x1, cy);
+    g.quadraticCurveTo(dx, ctrl - p.open * 0.16, x0, cy);
+    g.closePath();
+    g.fillStyle = INK;
+    g.fill();
+    if (p.open > 0.5) {
+      const topMid = 0.5 * (cy + ctrl);
+      g.fillStyle = '#ffffff';
+      g.fillRect(dx - 0.07, topMid - 0.035, 0.14, 0.035);
+    }
+  } else {
+    stroke(g, [[x0, cy], [dx, ctrl], [x1, cy]], 0.05);
+  }
+  if (look.moustache) {
+    g.lineCap = 'round';
+    stroke(g, [[dx - 0.13, -0.08], [dx, -0.1], [dx + 0.13, -0.08]], 0.075);
+  }
+  if (look.glasses) {
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.arc(s * 0.15 + dx, 0.04, 0.085, 0, Math.PI * 2);
+      g.lineWidth = 0.03;
+      g.strokeStyle = INK;
+      g.stroke();
+    }
+    stroke(g, [[-0.065 + dx, 0.04], [0.065 + dx, 0.04]], 0.03);
+  }
+};
+
+export const drawStick = (g: CanvasRenderingContext2D, p: Pose, look: StickLook) => {
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, W, H);
+  // world units, y up, feet at y = 0
+  g.setTransform(PPU, 0, 0, -PPU, W / 2, H - BOTTOM * PPU);
+
+  // legs: thin black strokes with joints and rounded shoes
+  for (const s of [-1, 1]) {
+    const hip: [number, number] = [s * 0.16, HIP];
+    const knee: [number, number] = [s * 0.2, 0.6];
+    const ankle: [number, number] = [s * 0.17, 0.1];
+    stroke(g, [hip, knee, ankle], 0.05);
+    disc(g, knee[0], knee[1], 0.028, INK);
+    g.beginPath();
+    g.ellipse(s * 0.2, 0.05, 0.15, 0.055, 0, 0, Math.PI * 2);
+    g.fillStyle = INK;
+    g.fill();
+  }
+
+  // upper body leans around the hip
+  g.save();
+  g.translate(0, HIP);
+  g.rotate(-p.lean);
+  g.translate(0, -HIP);
+
+  // knitted top
+  torsoPath(g);
+  g.fillStyle = look.knit;
+  g.fill();
+  g.save();
+  torsoPath(g);
+  g.clip();
+  g.fillStyle = look.accent;
+  g.strokeStyle = look.accent;
+  if (look.pattern === 'stripes') {
+    for (let y = 1.1; y < 2.3; y += 0.2) g.fillRect(-0.5, y, 1, 0.07);
+  } else if (look.pattern === 'zigzag') {
+    g.fillRect(-0.5, 1.02, 1, 0.1);
+    g.lineWidth = 0.07;
+    g.beginPath();
+    for (let i = 0, x = -0.4; x <= 0.4 + 1e-6; i++, x += 0.1) g.lineTo(x, i % 2 ? 1.28 : 1.12);
+    g.stroke();
+  } else if (look.pattern === 'vneck') {
+    g.lineWidth = 0.09;
+    g.beginPath();
+    g.moveTo(-0.22, 2.26);
+    g.lineTo(0, 1.82);
+    g.lineTo(0.22, 2.26);
+    g.stroke();
+  }
+  g.restore();
+  torsoPath(g);
+  g.lineWidth = 0.04;
+  g.strokeStyle = INK;
+  g.stroke();
+
+  if (look.chain) {
+    for (let i = 0; i < 9; i++) {
+      const x = -0.24 + i * 0.06;
+      disc(g, x, 2.2 - 0.9 * x * x, 0.022, '#d9b04a', 0.008);
+    }
+  }
+  if (look.badge) {
+    g.beginPath();
+    g.moveTo(0.18, 1.92);
+    g.lineTo(0.24, 1.84);
+    g.lineTo(0.18, 1.76);
+    g.lineTo(0.12, 1.84);
+    g.closePath();
+    g.fillStyle = '#d9b04a';
+    g.fill();
+    g.lineWidth = 0.02;
+    g.strokeStyle = INK;
+    g.stroke();
+  }
+
+  // arms: thin black strokes, white round gloves
+  const arms: [number, [number, number]][] = [
+    [-1, p.hands[0]],
+    [1, p.hands[1]],
+  ];
+  for (const [s, hand] of arms) {
+    const sh: [number, number] = [s * 0.36, SH_Y];
+    const {elbow, wrist} = reach(sh[0], sh[1], hand[0], hand[1], 0.52, 0.5, s);
+    stroke(g, [sh, elbow, wrist], 0.045);
+    disc(g, wrist[0], wrist[1], 0.085, '#ffffff', 0.025);
+  }
+
+  // head: circle, no neck, sits on the collar
+  g.save();
+  g.translate(0, HY);
+  g.rotate(-p.tilt);
+  const grad = g.createRadialGradient(-0.12, 0.14, 0.02, 0, 0, HR);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(1, '#e4dfd7');
+  g.beginPath();
+  g.arc(0, 0, HR, 0, Math.PI * 2);
+  g.fillStyle = grad;
+  g.fill();
+  if (look.hair && look.hat === 'none') drawHair(g, look.hair);
+  g.lineWidth = 0.05;
+  g.strokeStyle = INK;
+  g.beginPath();
+  g.arc(0, 0, HR, 0, Math.PI * 2);
+  g.stroke();
+  drawHat(g, look);
+  drawFace(g, p, look, p.yaw * 0.12);
+  g.restore();
+
+  g.restore();
+};
+
+// One character: a flat card for the drawing, plus invisible stand-in volumes (torso, head, legs)
+// that only cast shadows. A flat card alone casts a sliver, so the shadow would not read as a figure.
+export const StickFigure = ({look, x = 0, pose}: {look: StickLook; x?: number; pose: Pose}) => {
+  const canvas = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    return c;
+  }, []);
+  const tex = useMemo(() => {
+    const t = new CanvasTexture(canvas);
+    t.colorSpace = SRGBColorSpace;
+    return t;
+  }, [canvas]);
+  const mat = useMemo(() => new MeshBasicMaterial({map: tex, transparent: false, alphaTest: 0.5, toneMapped: false, side: DoubleSide}), [tex]);
+  // invisible: writes neither colour nor depth in the main pass, but still casts into the shadow map
+  const hidden = useMemo(() => new MeshBasicMaterial({colorWrite: false, depthWrite: false}), []);
+
+  drawStick(canvas.getContext('2d')!, pose, look);
+  tex.needsUpdate = true;
+
+  return (
+    <group position={[x, 0, 0]}>
+      <mesh position={[0, CARD_H / 2 - BOTTOM, 0]} material={mat}>
+        <planeGeometry args={[CARD_W, CARD_H]} />
+      </mesh>
+      <mesh position={[0, 1.6, 0]} castShadow material={hidden}>
+        <boxGeometry args={[0.8, 1.22, 0.3]} />
+      </mesh>
+      <mesh position={[0, HY, 0]} castShadow material={hidden}>
+        <sphereGeometry args={[HR, 16, 12]} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[s * 0.17, 0.6, 0]} castShadow material={hidden}>
+          <boxGeometry args={[0.1, 1.0, 0.1]} />
+        </mesh>
+      ))}
+    </group>
+  );
+};
