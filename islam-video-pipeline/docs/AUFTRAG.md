@@ -6,7 +6,7 @@ Die festgelegten Entscheidungen, Quellenregeln, roten Linien und der Ablauf steh
 
 | Etappe | Ergebnis | Prüfschritt |
 |---|---|---|
-| 1 | Projektgerüst, Konfiguration, `.env`-Handling | Projekt startet; `.env` in `.gitignore`; Key taucht in keinem Log auf |
+| 1 ✅ | Projektgerüst, Konfiguration, `.env`-Handling | Projekt startet; `.env` in `.gitignore`; Key taucht in keinem Log auf |
 | 2 | Quellen-Modul (Quran, Tafsir, Hadith mit Grad) | Für einen Beispielvers und einen Beispiel-Hadith liefert das Modul Text, Referenz und Grad; erfundener Hadith bzw. falsche Versnummer wird abgelehnt (Test) |
 | 3 | Verifikations-Tor + Prüfbericht | Test mit absichtlich unbelegter Hadith-Aussage stoppt hart; Test mit unbelegter Nebensache markiert nur |
 | 4 | Ton: Stimme wählen, Voiceover mit Timestamps, Aussprache-Wörterbuch, SFX-Bibliothek | Hörprobe-Datei mit den arabischen Begriffen; Dauer-Ausgabe; SFX-Dateien vorhanden |
@@ -32,3 +32,8 @@ Dauer im Zielfenster · 1080x1920 · Audiospur vorhanden und nicht übersteuert 
 
 ## Stand
 - 2026-12-12: Auftrag erhalten, Referenzvideos analysiert (`REFERENZEN.md`), Skill abgelegt, Regeln in `CLAUDE.md`. Noch kein Code, wartet auf Freigabe von Plan und Annahmen.
+- 2026-12-12: Karim: bauen auf dem Windows-Laptop, Unterordner passt. Laptop von der Cloud-Session aus nicht erreichbar (keine Remote-Control-Freigabe), Etappe 1 deshalb hier gebaut, Weiterarbeit per `git pull` auf dem Laptop.
+- Etappe 1 grün: `npm run check` (5 Tests: `.env` ignoriert, Vorlage ohne Key, Key nie im Log, klarer Fehler ohne Key, Config-Werte) und Remotion-Smoke-Still 1080x1920 gerendert (in der Cloud mit Chromium; auf Windows ohne Zusatzoptionen zu prüfen).
+- Technische Setzung (Claude, nicht von Karim): 30 fps in `config/config.json`, weil Remotion eine Bildrate braucht. Keine inhaltliche Vorgabe, jederzeit änderbar.
+- Voraussetzung auf dem Laptop: Node >= 20.12, ffmpeg im PATH (ab Etappe 4/6), `npm install` im Ordner `islam-video-pipeline/`, `.env` aus `.env.example` anlegen.
+- Remotion-Lizenz: von Karim noch zu prüfen (remotion.pro/license), bevor kommerziell genutzt wird.

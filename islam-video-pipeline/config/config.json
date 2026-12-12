@@ -1,0 +1,6 @@
+{
+  "handle": "@HANDLE",
+  "video": { "width": 1080, "height": 1920, "fps": 30, "minSeconds": 60.5, "maxSeconds": 65, "targetMinSeconds": 61, "targetMaxSeconds": 63 },
+  "voice": { "voiceId": null, "reason": null, "modelId": null },
+  "quranTranslation": "Sahih International"
+}
