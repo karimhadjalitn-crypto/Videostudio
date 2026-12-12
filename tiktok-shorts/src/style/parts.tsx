@@ -73,10 +73,11 @@ export const Head = ({tex, tilt = 0, hair = '#1f1a22', hat = 'none', hatColor = 
   tex: CanvasTexture; tilt?: number; hair?: string; hat?: 'none' | 'fedora' | 'cap' | 'helmet'; hatColor?: string;
 }) => (
   <group rotation={[0, 0, tilt]}>
-    <Inked geo={<sphereGeometry args={[0.5, 32, 24]} />} color="#f5f2ea" ink={1.05} />
-    <mesh position={[0, 0.0, 0.47]}>
-      <planeGeometry args={[0.92, 0.92]} />
-      <meshBasicMaterial map={tex} transparent alphaTest={0.02} side={DoubleSide} />
+    <Inked geo={<sphereGeometry args={[0.5, 32, 24]} />} color="#f5f2ea" ink={1.09} />
+    {/* drawn face wraps the front of the head as a cap on the sphere surface */}
+    <mesh>
+      <sphereGeometry args={[0.503, 40, 28, Math.PI / 2 - 0.95, 1.9, 0.4, 2.2]} />
+      <meshToonMaterial map={tex} alphaTest={0.5} />
     </mesh>
     {/* hair cap on top */}
     {hat === 'none' && (
