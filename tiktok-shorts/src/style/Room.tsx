@@ -1,7 +1,7 @@
 import React, {useMemo} from 'react';
 import {AbsoluteFill, useCurrentFrame} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
-import {CanvasTexture, IcosahedronGeometry} from 'three';
+import {CanvasTexture, IcosahedronGeometry, Object3D} from 'three';
 import {Inked, INK} from './parts';
 
 // Small lost-property office in a village hall: new content, built as real 3D geometry.
@@ -133,6 +133,12 @@ export const RoomScene = ({f = 0}: {f?: number}) => {
     }),
   }), []);
 
+  const windowTarget = useMemo(() => {
+    const t = new Object3D();
+    t.position.set(0, 0.6, -0.4);
+    return t;
+  }, []);
+
   const planks = Array.from({length: 13}, (_, i) => {
     const cols = ['#8a5a36', '#9b6a40', '#7c4f2e', '#94603a'];
     return {x: -2.2 + 0.17 + i * 0.34, c: cols[i % 4], y: ((i * 37) % 7) * 0.004};
@@ -159,13 +165,19 @@ export const RoomScene = ({f = 0}: {f?: number}) => {
       {/* warm hanging lamp over the desk: main light, real shadows */}
       <pointLight position={[0.1, 2.9, -1.5]} intensity={0} distance={10} decay={2} color="#ffc57a" castShadow shadow-mapSize={[1024, 1024]} />
       {/* cool window light from outside, casts shadows through the blinds */}
-      <directionalLight position={[-1.2, 3.2, -4.2]} target-position={[0, 0.6, -0.4]} intensity={2.2} color="#fff1da" castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-3} shadow-camera-right={3} shadow-camera-top={3} shadow-camera-bottom={-3} shadow-camera-far={12} shadow-bias={-0.0006} shadow-normalBias={0.02} />
-      {/* daylight fill from the room side: the window light alone leaves the room in the back wall's shadow */}
-      <directionalLight position={[0.5, 4, 6]} intensity={0.9} color="#ffe6c4" />
+      {/* the target must sit in the scene, otherwise the shadow camera aims at the origin */}
+      <primitive object={windowTarget} />
+      <directionalLight position={[-1.2, 3.2, -5.6]} target={windowTarget} intensity={2.2} color="#fff1da" castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-3} shadow-camera-right={3} shadow-camera-top={3} shadow-camera-bottom={-3} shadow-camera-far={12} shadow-bias={-0.0006} shadow-normalBias={0.02} />
+      {/* soft daylight fill from the room side: low, so the window shadows keep their contrast */}
+      <directionalLight position={[0.5, 4, 6]} intensity={0.35} color="#ffe6c4" />
 
       {/* ---- shell ---- */}
       {planks.map((p, i) => <B key={'pl' + i} p={[p.x, -0.025 + p.y, 2.3]} s={[0.33, 0.05, 14]} c={p.c} ink={1.02} />)}
-      <B p={[0, 1.8, -2.725]} s={[4.4, 3.6, 0.25]} c="#cdb58a" />
+      {/* back wall with a real window opening (x -1.65..-0.35, y 1.09..2.91): the window light has to pass through it */}
+      <B p={[-1.925, 1.8, -2.725]} s={[0.55, 3.6, 0.25]} c="#cdb58a" />
+      <B p={[0.925, 1.8, -2.725]} s={[2.55, 3.6, 0.25]} c="#cdb58a" />
+      <B p={[-1.0, 3.255, -2.725]} s={[1.3, 0.69, 0.25]} c="#cdb58a" />
+      <B p={[-1.0, 0.545, -2.725]} s={[1.3, 1.09, 0.25]} c="#cdb58a" />
       <B p={[-2.325, 1.8, 2.3]} s={[0.25, 3.6, 14]} c="#c4a87e" />
       <B p={[2.325, 1.8, 2.3]} s={[0.25, 3.6, 14]} c="#c4a87e" />
       <B p={[0, 3.725, 2.3]} s={[4.9, 0.25, 14]} c="#e6dccb" />
