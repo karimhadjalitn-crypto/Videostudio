@@ -9,6 +9,12 @@ import {faceTex} from './face';
 // Comparison stills for the style sheet (brief v4, step 2). Each still is one reference category.
 // Nothing here is final: the user judges the style.
 
+// R3F aims the camera at the origin by default; level view = look straight ahead from the camera position.
+const level = (state: any) => {
+  const c = state.camera;
+  c.lookAt(c.position.x, c.position.y, c.position.z - 1);
+};
+
 const canvasTex = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): CanvasTexture => {
   const c = document.createElement('canvas');
   c.width = w;
@@ -128,7 +134,7 @@ export const StyleS1 = () => {
   const wall = useWallpaper('#e8d6b2', '#b8604a');
   return (
     <AbsoluteFill style={{background: '#2a1d18'}}>
-      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, 2.7, 3.6], fov: 34}}>
+      <ThreeCanvas width={1080} height={1920} shadows onCreated={level} camera={{position: [0, 2.7, 3.6], fov: 34}}>
         <Light />
         <Wall z={-1.4} w={14} h={10} tex={wall} y={1.4} />
         <Figure look={closeLook} />
@@ -147,7 +153,7 @@ export const StyleS2 = () => {
   const boards = useBoards();
   return (
     <AbsoluteFill style={{background: '#1c1410'}}>
-      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, 1.75, 8.2], fov: 38}}>
+      <ThreeCanvas width={1080} height={1920} shadows onCreated={level} camera={{position: [0, 1.75, 8.2], fov: 38}}>
         <Light />
         <Wall z={-2.2} w={16} h={10} tex={wall} y={4} />
         <Floor tex={boards} z={-1} w={16} d={14} />
@@ -169,7 +175,7 @@ export const StyleS3 = () => {
   const boards = useBoards();
   return (
     <AbsoluteFill style={{background: '#1c1410'}}>
-      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, 1.9, 9.5], fov: 40}}>
+      <ThreeCanvas width={1080} height={1920} shadows onCreated={level} camera={{position: [0, 1.9, 9.5], fov: 40}}>
         <Light />
         <Wall z={-2.4} w={18} h={10} tex={wall} y={4} />
         <Floor tex={boards} z={-1} w={18} d={14} />
@@ -187,7 +193,7 @@ export const StyleS4 = () => {
   const boards = useBoards();
   return (
     <AbsoluteFill style={{background: '#1c1410'}}>
-      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, 2.3, 6.6], fov: 50}}>
+      <ThreeCanvas width={1080} height={1920} shadows onCreated={level} camera={{position: [0, 2.3, 6.6], fov: 50}}>
         <Light warm="#ffc890" extent={6} />
         <Wall z={-2.6} w={12} h={10} tex={wall} y={3} />
         <Floor tex={boards} z={-1} w={12} d={12} />
@@ -225,7 +231,7 @@ export const StyleS5 = () => {
   const cols = useMemo(() => houseColors, []);
   return (
     <AbsoluteFill style={{background: '#9cc7e8'}}>
-      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, 4.2, 24], fov: 50}}>
+      <ThreeCanvas width={1080} height={1920} shadows onCreated={level} camera={{position: [0, 4.2, 24], fov: 50}}>
         <Light extent={24} />
         {/* sky */}
         <mesh receiveShadow position={[0, 8, -60]}>
@@ -271,7 +277,7 @@ export const StyleS5 = () => {
   );
 };
 
-// ---------- S6: macro prop (pocket watch on felt) ----------
+// ---------- S6: macro prop (pocket watch lying on felt, seen from above) ----------
 export const StyleS6 = () => {
   const felt = useMemo(
     () =>
@@ -285,29 +291,26 @@ export const StyleS6 = () => {
   );
   return (
     <AbsoluteFill style={{background: '#1c1410'}}>
-      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, 0.4, 2.2], fov: 30}}>
-        <Light warm="#ffe0b0" />
-        <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
+      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, 3.0, 1.0], fov: 30}}>
+        <Light warm="#ffe0b0" extent={4} />
+        <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[8, 8]} />
           <meshStandardMaterial map={felt} />
         </mesh>
-        {/* casing */}
-        <group position={[0, 0.2, 0]} rotation={[-0.35, 0, 0]}>
+        {/* watch lying face up: group z points up */}
+        <group position={[0, 0.075, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <Inked geo={<cylinderGeometry args={[0.58, 0.58, 0.14, 40]} />} color="#d9a441" rot={[Math.PI / 2, 0, 0]} ink={1.04} />
           <Inked geo={<cylinderGeometry args={[0.5, 0.5, 0.03, 40]} />} color="#f4ecd2" pos={[0, 0, 0.08]} rot={[Math.PI / 2, 0, 0]} ink={1.02} />
-          {/* hands */}
           <Box p={[0, 0.12, 0.1]} s={[0.04, 0.4, 0.02]} color="#1a1410" ink={0} />
           <Box p={[0.14, 0, 0.1]} s={[0.26, 0.03, 0.02]} color="#1a1410" ink={0} />
-          {/* numerals as dots */}
           {Array.from({length: 12}).map((_, i) => {
             const a = (i / 12) * Math.PI * 2;
-            return <mesh receiveShadow key={i} position={[Math.sin(a) * 0.42, Math.cos(a) * 0.42, 0.1]}><circleGeometry args={[0.02, 8]} /><meshBasicMaterial color="#1a1410" /></mesh>;
+            return <mesh key={i} position={[Math.sin(a) * 0.42, Math.cos(a) * 0.42, 0.1]}><circleGeometry args={[0.02, 8]} /><meshBasicMaterial color="#1a1410" /></mesh>;
           })}
-          {/* bow */}
           <Inked geo={<torusGeometry args={[0.12, 0.03, 10, 20]} />} color="#d9a441" pos={[0, 0.7, 0]} ink={1.1} />
         </group>
-        {/* chain */}
-        <Inked geo={<torusGeometry args={[0.05, 0.012, 8, 16]} />} color="#d9a441" pos={[-0.7, 0.2, 0]} rot={[0, 0, 0.4]} ink={1.1} />
+        {/* chain on the felt */}
+        <Inked geo={<torusGeometry args={[0.05, 0.012, 8, 16]} />} color="#d9a441" pos={[-0.78, 0.02, 0]} rot={[-Math.PI / 2, 0, 0.4]} ink={1.1} />
       </ThreeCanvas>
     </AbsoluteFill>
   );
@@ -325,7 +328,7 @@ export const StyleS7 = () => {
   const walk = f / 36;
   return (
     <AbsoluteFill style={{background: '#1c1410'}}>
-      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, camY, camZ], fov: 40}}>
+      <ThreeCanvas width={1080} height={1920} shadows onCreated={level} camera={{position: [0, camY, camZ], fov: 40}}>
         <Light />
         <Wall z={-2.4} w={18} h={10} tex={wall} y={4} />
         <Floor tex={boards} z={-1} w={18} d={14} />
