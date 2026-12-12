@@ -17,7 +17,7 @@ export type Pose = {
 
 export const REST: Pose = {
   brow: [0, 0], lid: [0, 0], mouth: 0, open: 0, gaze: [0, 0],
-  yaw: 0, tilt: 0, lean: 0, hands: [[-0.42, 1.25], [0.42, 1.25]],
+  yaw: 0, tilt: 0, lean: 0, hands: [[-0.4, 0.86], [0.4, 0.86]],
 };
 
 export type Key = {t: number; p: Partial<Pose>};

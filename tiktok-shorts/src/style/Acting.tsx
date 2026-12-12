@@ -3,6 +3,7 @@ import {AbsoluteFill, useCurrentFrame} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
 import {StickFigure, StickLook} from './Stick';
 import {Key, sample, blinkAt, Pose} from './acting';
+import {RoomScene} from './Room';
 
 // Three characters in one exchange, 8 seconds at 30 fps. The characters are 2D drawings in a 3D world.
 // Gesture and facial acting are keyed, eased and blinked, so motion is continuous frame to frame.
@@ -20,12 +21,12 @@ const smugLook: StickLook = {garment: 'knit', pattern: 'fairisle', knit: '#8a2e2
 // speaker: explains with a raised hand, points out, a flat-palm beat, then settles
 const SPEAKER: Key[] = [
   {t: 0, p: {}},
-  {t: 0.9, p: {brow: [0.4, 0.1], mouth: 0.3, open: 0.35, gaze: [0.2, 0], yaw: 0.2, hands: [[-0.5, 1.3], [0.9, 2.1]]}},
-  {t: 2.2, p: {mouth: -0.2, open: 0.6, brow: [-0.1, 0.3], hands: [[-0.5, 1.3], [0.6, 2.35]]}},
-  {t: 3.4, p: {brow: [-0.3, 0.9], mouth: -0.7, open: 0.1, gaze: [0.5, 0], hands: [[-0.5, 1.3], [1.0, 1.7]]}},
+  {t: 0.9, p: {brow: [0.4, 0.1], mouth: 0.3, open: 0.35, gaze: [0.2, 0], yaw: 0.2, hands: [[-0.4, 0.86], [0.9, 2.1]]}},
+  {t: 2.2, p: {mouth: -0.2, open: 0.6, brow: [-0.1, 0.3], hands: [[-0.4, 0.86], [0.6, 2.35]]}},
+  {t: 3.4, p: {brow: [-0.3, 0.9], mouth: -0.7, open: 0.1, gaze: [0.5, 0], hands: [[-0.4, 0.86], [1.0, 1.7]]}},
   {t: 4.4, p: {brow: [0.5, -0.2], mouth: 0.6, open: 0.5, gaze: [-0.3, 0.1], lean: 0.06, hands: [[-0.6, 1.5], [0.6, 1.6]]}},
   {t: 5.8, p: {brow: [0.2, -0.1], mouth: 0.9, open: 0.45, lean: 0.06, hands: [[-0.55, 1.45], [0.75, 1.9]]}},
-  {t: 7.2, p: {brow: [0, 0], mouth: 0.4, open: 0.15, lean: 0, yaw: 0.1, hands: [[-0.5, 1.3], [0.5, 1.3]]}},
+  {t: 7.2, p: {brow: [0, 0], mouth: 0.4, open: 0.15, lean: 0, yaw: 0.1, hands: [[-0.4, 0.86], [0.4, 0.86]]}},
   {t: 8, p: {}},
 ];
 
@@ -34,9 +35,9 @@ const LISTENER: Key[] = [
   {t: 0, p: {}},
   {t: 1.2, p: {brow: [0.9, -0.2], lid: [-0.4, -0.4], mouth: 0, open: 0.55, hands: [[-0.6, 2.1], [0.6, 2.1]]}},
   {t: 2.6, p: {brow: [0.2, 0], lid: [0.8, 0.8], mouth: 1, open: 0.8, yaw: -0.15, tilt: -0.08, hands: [[-0.7, 2.25], [0.7, 2.25]]}},
-  {t: 4.0, p: {brow: [0.3, 0.6], lid: [0.2, 0.5], mouth: -0.4, open: 0, yaw: 0.2, tilt: 0.1, hands: [[-0.5, 1.3], [0.5, 1.3]]}},
+  {t: 4.0, p: {brow: [0.3, 0.6], lid: [0.2, 0.5], mouth: -0.4, open: 0, yaw: 0.2, tilt: 0.1, hands: [[-0.4, 0.86], [0.4, 0.86]]}},
   {t: 5.4, p: {brow: [0.7, -0.3], lid: [-0.1, -0.1], mouth: -0.5, open: 0.1, yaw: 0, tilt: 0.12, hands: [[-0.85, 1.75], [0.85, 1.75]]}},
-  {t: 6.8, p: {brow: [0, 0], mouth: 0.2, open: 0.1, yaw: 0, tilt: 0, hands: [[-0.5, 1.3], [0.5, 1.3]]}},
+  {t: 6.8, p: {brow: [0, 0], mouth: 0.2, open: 0.1, yaw: 0, tilt: 0, hands: [[-0.4, 0.86], [0.4, 0.86]]}},
   {t: 8, p: {}},
 ];
 
@@ -57,30 +58,28 @@ const poseAt = (keys: Key[], t: number): Pose => {
   return {...body, lid: [Math.max(body.lid[0], b), Math.max(body.lid[1], b)], yaw: head.yaw, tilt: head.tilt};
 };
 
-export const ActingScene = ({frame}: {frame: number}) => {
+// Figures stand in the room: drawn at 3.25 units, so scaled to about 1.6 m, a little in front of the back wall.
+const FIG_Z = 0.3;
+const FIG_S = 0.5;
+
+export const ActingFigures = ({frame}: {frame: number}) => {
   const t = frame / 30;
   return (
-    <>
-      <hemisphereLight args={['#fff4e2', '#5a3d2a', 0.9]} />
-      <ambientLight intensity={0.35} />
-      <directionalLight position={[3.2, 6.5, 1.2]} intensity={1.5} color="#ffd6a0" castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-5} shadow-camera-right={5} shadow-camera-top={5} shadow-camera-bottom={-5} shadow-camera-far={30} shadow-bias={-0.0008} shadow-normalBias={0.03} />
-      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
-        <planeGeometry args={[20, 20]} />
-        <meshStandardMaterial color="#8a5a36" />
-      </mesh>
+    <group position={[0, 0, FIG_Z]} scale={FIG_S}>
       <StickFigure look={speakerLook} x={-1.7} pose={poseAt(SPEAKER, t)} />
       <StickFigure look={listenerLook} x={0} pose={poseAt(LISTENER, t)} />
       <StickFigure look={smugLook} x={1.7} pose={poseAt(SMUG, t)} />
-    </>
+    </group>
   );
 };
 
 export const StyleActing = () => {
   const frame = useCurrentFrame();
   return (
-    <AbsoluteFill style={{background: '#1c1410'}}>
-      <ThreeCanvas width={1080} height={1920} shadows onCreated={level} camera={{position: [0, 1.75, 13.5], fov: 40}}>
-        <ActingScene frame={frame} />
+    <AbsoluteFill style={{background: '#1e1510'}}>
+      <ThreeCanvas width={1080} height={1920} shadows onCreated={level} camera={{position: [0, 1.5, 5.4], fov: 58}}>
+        <RoomScene f={frame} />
+        <ActingFigures frame={frame} />
       </ThreeCanvas>
     </AbsoluteFill>
   );
