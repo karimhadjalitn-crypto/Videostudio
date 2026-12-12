@@ -1,0 +1,11 @@
+# Geheimnisse
+.env
+.env.*
+!.env.example
+
+# Das Wurzel-.gitignore des Repos ignoriert ".claude/". Hier muss der Skill versioniert werden.
+!.claude/
+
+node_modules/
+out/
+*.log
