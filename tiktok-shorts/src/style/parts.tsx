@@ -14,7 +14,7 @@ export const Inked = ({
   scale?: [number, number, number]; ink?: number; map?: CanvasTexture; roughness?: number;
 }) => (
   <group position={pos} rotation={rot} scale={scale}>
-    <mesh>
+    <mesh castShadow receiveShadow>
       {geo}
       <meshToonMaterial color={color} map={map} />
     </mesh>

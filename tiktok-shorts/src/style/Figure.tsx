@@ -1,6 +1,6 @@
 import React from 'react';
 import {faceTex, Expr} from './face';
-import {Inked, Limb, Torso, Head, Blob} from './parts';
+import {Inked, Limb, Torso, Head} from "./parts";
 
 // Figure: 3D body with a drawn 2D face. Units: head diameter = 1, feet on y = 0, faces +z.
 // Thin limbs, white gloved hands, coat, trousers, shoes. Walk cycle via `walk` (cycles, 0..1 per step pair).
@@ -106,7 +106,6 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
         <Head tex={tex} tilt={look.tilt ?? 0} hair={look.hair} hat={look.hat ?? 'none'} hatColor={look.hatColor} />
       </group>
 
-      <Blob r={0.55} />
     </group>
   );
 };

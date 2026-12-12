@@ -3,7 +3,7 @@ import {AbsoluteFill, useCurrentFrame} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
 import {CanvasTexture, DoubleSide} from 'three';
 import {Figure, Look} from './Figure';
-import {Inked, Blob, INK} from './parts';
+import {Inked, INK} from "./parts";
 import {faceTex} from './face';
 
 // Comparison stills for the style sheet (brief v4, step 2). Each still is one reference category.
@@ -74,18 +74,32 @@ const useSky = () =>
   );
 
 // Lighting shared by all stills: warm key, cool fill, hemisphere.
-const Light = ({warm = '#ffd6a0'}: {warm?: string}) => (
+const Light = ({warm = '#ffd6a0', extent = 8}: {warm?: string; extent?: number}) => (
   <>
     <hemisphereLight args={['#fff4e2', '#5a3d2a', 0.9]} />
     <ambientLight intensity={0.35} />
-    <directionalLight position={[3, 6, 5]} intensity={1.5} color={warm} />
+    <directionalLight
+      position={[3, 6, 5]}
+      intensity={1.5}
+      color={warm}
+      castShadow
+      shadow-mapSize={[2048, 2048]}
+      shadow-camera-left={-extent}
+      shadow-camera-right={extent}
+      shadow-camera-top={extent}
+      shadow-camera-bottom={-extent}
+      shadow-camera-near={1}
+      shadow-camera-far={40}
+      shadow-bias={-0.0004}
+      shadow-normalBias={0.02}
+    />
     <directionalLight position={[-4, 3, 3]} intensity={0.45} color="#a8c8ff" />
   </>
 );
 
 // Walls and floors are flat planes with ink edges drawn by a slightly larger back-face box.
 const Wall = ({z, w, h, tex, x = 0, y = 0}: {z: number; w: number; h: number; tex: CanvasTexture; x?: number; y?: number}) => (
-  <mesh position={[x, y, z]}>
+  <mesh receiveShadow position={[x, y, z]}>
     <planeGeometry args={[w, h]} />
     <meshStandardMaterial map={tex} roughness={0.9} />
   </mesh>
@@ -97,7 +111,7 @@ const Floor = ({tex, z = -2, w = 30, d = 30}: {tex: CanvasTexture; z?: number; w
   t.wrapS = t.wrapT = 1000;
   t.repeat.set(w / 4, d / 4);
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, z]}>
+    <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, z]}>
       <planeGeometry args={[w, d]} />
       <meshStandardMaterial map={t} roughness={0.85} />
     </mesh>
@@ -114,7 +128,7 @@ export const StyleS1 = () => {
   const wall = useWallpaper('#e8d6b2', '#b8604a');
   return (
     <AbsoluteFill style={{background: '#2a1d18'}}>
-      <ThreeCanvas width={1080} height={1920} camera={{position: [0, 2.7, 3.6], fov: 34}}>
+      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, 2.7, 3.6], fov: 34}}>
         <Light />
         <Wall z={-1.4} w={14} h={10} tex={wall} y={1.4} />
         <Figure look={closeLook} />
@@ -133,7 +147,7 @@ export const StyleS2 = () => {
   const boards = useBoards();
   return (
     <AbsoluteFill style={{background: '#1c1410'}}>
-      <ThreeCanvas width={1080} height={1920} camera={{position: [0, 1.75, 8.2], fov: 38}}>
+      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, 1.75, 8.2], fov: 38}}>
         <Light />
         <Wall z={-2.2} w={16} h={10} tex={wall} y={4} />
         <Floor tex={boards} z={-1} w={16} d={14} />
@@ -155,7 +169,7 @@ export const StyleS3 = () => {
   const boards = useBoards();
   return (
     <AbsoluteFill style={{background: '#1c1410'}}>
-      <ThreeCanvas width={1080} height={1920} camera={{position: [0, 1.9, 9.5], fov: 40}}>
+      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, 1.9, 9.5], fov: 40}}>
         <Light />
         <Wall z={-2.4} w={18} h={10} tex={wall} y={4} />
         <Floor tex={boards} z={-1} w={18} d={14} />
@@ -173,13 +187,13 @@ export const StyleS4 = () => {
   const boards = useBoards();
   return (
     <AbsoluteFill style={{background: '#1c1410'}}>
-      <ThreeCanvas width={1080} height={1920} camera={{position: [0, 2.3, 6.6], fov: 50}}>
-        <Light warm="#ffc890" />
+      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, 2.3, 6.6], fov: 50}}>
+        <Light warm="#ffc890" extent={6} />
         <Wall z={-2.6} w={12} h={10} tex={wall} y={3} />
         <Floor tex={boards} z={-1} w={12} d={12} />
         {/* window with light shaft */}
         <Inked geo={<boxGeometry args={[2.2, 2.4, 0.12]} />} color="#f1e6cf" pos={[-1.6, 2.4, -2.5]} ink={1.04} />
-        <mesh position={[-1.6, 2.4, -2.4]}>
+        <mesh receiveShadow position={[-1.6, 2.4, -2.4]}>
           <planeGeometry args={[1.9, 2.1]} />
           <meshBasicMaterial color="#ffe3a8" />
         </mesh>
@@ -198,7 +212,6 @@ export const StyleS4 = () => {
         <Inked geo={<sphereGeometry args={[0.08, 12, 10]} />} color="#e0b04a" pos={[0.1, 1.04, -0.5]} ink={1.1} />
         {/* lamp */}
         <Inked geo={<coneGeometry args={[0.22, 0.3, 16, 1, true]} />} color="#e2b15a" pos={[1.0, 1.18, -0.9]} ink={1.05} />
-        <Blob x={0} z={-0.8} r={1.4} />
       </ThreeCanvas>
     </AbsoluteFill>
   );
@@ -212,19 +225,19 @@ export const StyleS5 = () => {
   const cols = useMemo(() => houseColors, []);
   return (
     <AbsoluteFill style={{background: '#9cc7e8'}}>
-      <ThreeCanvas width={1080} height={1920} camera={{position: [0, 4.2, 24], fov: 50}}>
-        <Light />
+      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, 4.2, 24], fov: 50}}>
+        <Light extent={24} />
         {/* sky */}
-        <mesh position={[0, 8, -60]}>
+        <mesh receiveShadow position={[0, 8, -60]}>
           <planeGeometry args={[220, 110]} />
           <meshBasicMaterial map={sky} />
         </mesh>
         {/* road and verge */}
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
+        <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
           <planeGeometry args={[60, 80]} />
           <meshStandardMaterial color="#6b6a6e" roughness={0.95} />
         </mesh>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-16, 0.01, -10]}>
+        <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[-16, 0.01, -10]}>
           <planeGeometry args={[18, 60]} />
           <meshStandardMaterial color="#8fae5a" roughness={1} />
         </mesh>
@@ -235,7 +248,7 @@ export const StyleS5 = () => {
           return (
             <group key={i} position={[x, 0, z]}>
               <Box p={[0, h / 2, 0]} s={[3.6, h, 3]} color={cols[i % cols.length]} />
-              <mesh position={[0, h + 0.9, 0]} rotation={[0, Math.PI / 4, 0]}>
+              <mesh receiveShadow position={[0, h + 0.9, 0]} rotation={[0, Math.PI / 4, 0]}>
                 <coneGeometry args={[2.6, 1.8, 4]} />
                 <meshStandardMaterial color="#7a3d2a" />
               </mesh>
@@ -253,7 +266,6 @@ export const StyleS5 = () => {
         {/* figures in the distance */}
         <Figure look={{coat: '#8a2e2e', trousers: '#2a2a33', expr: 'neutral', hat: 'fedora', hatColor: '#2a2420'}} x={-1.4} z={2} s={0.9} />
         <Figure look={{coat: '#2e6a5a', trousers: '#3a3228', expr: 'smug', hat: 'cap', hatColor: '#c9a13a'}} x={1.4} z={0} s={0.9} ry={-0.2} />
-        <Blob z={0} r={0.5} />
       </ThreeCanvas>
     </AbsoluteFill>
   );
@@ -273,9 +285,9 @@ export const StyleS6 = () => {
   );
   return (
     <AbsoluteFill style={{background: '#1c1410'}}>
-      <ThreeCanvas width={1080} height={1920} camera={{position: [0, 0.4, 2.2], fov: 30}}>
+      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, 0.4, 2.2], fov: 30}}>
         <Light warm="#ffe0b0" />
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
+        <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
           <planeGeometry args={[8, 8]} />
           <meshStandardMaterial map={felt} />
         </mesh>
@@ -289,7 +301,7 @@ export const StyleS6 = () => {
           {/* numerals as dots */}
           {Array.from({length: 12}).map((_, i) => {
             const a = (i / 12) * Math.PI * 2;
-            return <mesh key={i} position={[Math.sin(a) * 0.42, Math.cos(a) * 0.42, 0.1]}><circleGeometry args={[0.02, 8]} /><meshBasicMaterial color="#1a1410" /></mesh>;
+            return <mesh receiveShadow key={i} position={[Math.sin(a) * 0.42, Math.cos(a) * 0.42, 0.1]}><circleGeometry args={[0.02, 8]} /><meshBasicMaterial color="#1a1410" /></mesh>;
           })}
           {/* bow */}
           <Inked geo={<torusGeometry args={[0.12, 0.03, 10, 20]} />} color="#d9a441" pos={[0, 0.7, 0]} ink={1.1} />
@@ -313,7 +325,7 @@ export const StyleS7 = () => {
   const walk = f / 36;
   return (
     <AbsoluteFill style={{background: '#1c1410'}}>
-      <ThreeCanvas width={1080} height={1920} camera={{position: [0, camY, camZ], fov: 40}}>
+      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, camY, camZ], fov: 40}}>
         <Light />
         <Wall z={-2.4} w={18} h={10} tex={wall} y={4} />
         <Floor tex={boards} z={-1} w={18} d={14} />
