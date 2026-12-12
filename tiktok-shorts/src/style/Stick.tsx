@@ -31,10 +31,12 @@ const W = 1440; // card resolution: detail survives a full-room shot
 const H = 1800;
 const PPU = W / CARD_W; // pixels per unit
 const BOTTOM = 0.15; // card bottom sits this far below the floor
-const HY = 2.55; // head centre (world)
+const HY = 2.55; // head centre before the upper body is lowered
 const HR = 0.4; // head radius in head space
 const HS = 1.25; // head scale: world head radius is 0.5
-const HIP = 1.15;
+const HIP = 0.98; // hip joint: legs are shorter than before
+const PIVOT = 1.05; // torso lean pivot
+const UP = -0.17; // upper body (torso, arms, head) sits this much lower
 const SH_Y = 1.9; // shoulder height
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -768,10 +770,10 @@ export const drawStick = (g: CanvasRenderingContext2D, p: Pose, look: StickLook)
   // legs: thin black strokes with joints and rounded shoes
   for (const s of [-1, 1]) {
     const hip: [number, number] = [s * 0.16, HIP];
-    const knee: [number, number] = [s * 0.2, 0.6];
+    const knee: [number, number] = [s * 0.2, 0.52];
     const ankle: [number, number] = [s * 0.17, 0.1];
-    stroke(g, [hip, knee, ankle], 0.05);
-    disc(g, knee[0], knee[1], 0.028, INK);
+    stroke(g, [hip, knee, ankle], 0.062);
+    disc(g, knee[0], knee[1], 0.034, INK);
     g.beginPath();
     g.ellipse(s * 0.2, 0.05, 0.15, 0.055, 0, 0, Math.PI * 2);
     g.fillStyle = INK;
@@ -780,11 +782,13 @@ export const drawStick = (g: CanvasRenderingContext2D, p: Pose, look: StickLook)
 
   // upper body leans around the hip
   g.save();
-  g.translate(0, HIP);
+  g.translate(0, PIVOT);
   g.rotate(-p.lean);
-  g.translate(0, -HIP);
+  g.translate(0, -PIVOT);
 
   // top: base colour, then the garment's own construction
+  g.save();
+  g.translate(0, UP);
   torsoPath(g);
   g.fillStyle = look.knit;
   g.fill();
@@ -820,21 +824,23 @@ export const drawStick = (g: CanvasRenderingContext2D, p: Pose, look: StickLook)
     g.stroke();
   }
 
+  g.restore();
+
   // arms: thin black strokes, white round gloves
   const arms: [number, [number, number]][] = [
     [-1, p.hands[0]],
     [1, p.hands[1]],
   ];
   for (const [s, hand] of arms) {
-    const sh: [number, number] = [s * 0.36, SH_Y];
+    const sh: [number, number] = [s * 0.36, SH_Y + UP];
     const {elbow, wrist} = reach(sh[0], sh[1], hand[0], hand[1], 0.52, 0.5, s);
-    stroke(g, [sh, elbow, wrist], 0.045);
+    stroke(g, [sh, elbow, wrist], 0.056);
     disc(g, wrist[0], wrist[1], 0.085, '#ffffff', 0.025);
   }
 
   // head: circle, no neck, sits on the collar
   g.save();
-  g.translate(0, HY);
+  g.translate(0, HY + UP);
   g.rotate(-p.tilt);
   g.scale(HS, HS);
   const grad = g.createRadialGradient(-0.12, 0.14, 0.02, 0, 0, HR);
@@ -883,15 +889,15 @@ export const StickFigure = ({look, x = 0, pose}: {look: StickLook; x?: number; p
       <mesh position={[0, CARD_H / 2 - BOTTOM, 0]} material={mat}>
         <planeGeometry args={[CARD_W, CARD_H]} />
       </mesh>
-      <mesh position={[0, 1.65, 0]} castShadow material={hidden}>
+      <mesh position={[0, 1.65 + UP, 0]} castShadow material={hidden}>
         <boxGeometry args={[0.84, 0.9, 0.3]} />
       </mesh>
-      <mesh position={[0, HY, 0]} castShadow material={hidden}>
+      <mesh position={[0, HY + UP, 0]} castShadow material={hidden}>
         <sphereGeometry args={[HR * HS, 16, 12]} />
       </mesh>
       {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * 0.17, 0.6, 0]} castShadow material={hidden}>
-          <boxGeometry args={[0.1, 1.0, 0.1]} />
+        <mesh key={s} position={[s * 0.17, 0.54, 0]} castShadow material={hidden}>
+          <boxGeometry args={[0.12, 0.9, 0.12]} />
         </mesh>
       ))}
     </group>
