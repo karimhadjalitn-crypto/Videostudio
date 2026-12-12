@@ -12,9 +12,9 @@ const level = (state: any) => {
   c.lookAt(c.position.x, c.position.y, c.position.z - 1);
 };
 
-const speakerLook: StickLook = {knit: '#2e4a6a', accent: '#e0b040', pattern: 'zigzag', hat: 'cap', hatColor: '#1f2a44', moustache: true, badge: true};
-const listenerLook: StickLook = {knit: '#e8862a', accent: '#fff3dd', pattern: 'stripes', hat: 'beanie', hatColor: '#7a3f22', glasses: true};
-const smugLook: StickLook = {knit: '#8a2e2e', accent: '#f0e2c0', pattern: 'vneck', hat: 'fedora', hatColor: '#2a2420', chain: true};
+const speakerLook: StickLook = {garment: 'jacket', knit: '#2e4a6a', accent: '#e0b040', hat: 'cap', hatColor: '#1f2a44', moustache: true, badge: true};
+const listenerLook: StickLook = {garment: 'vest', knit: '#e8862a', accent: '#d7dde2', hat: 'beanie', hatColor: '#7a3f22', glasses: true};
+const smugLook: StickLook = {garment: 'knit', pattern: 'fairisle', knit: '#8a2e2e', accent: '#f0e2c0', hat: 'fedora', hatColor: '#2a2420', chain: true};
 
 // hands: [left, right] as [x, y]; x from the body's centre line, y height in figure units.
 // speaker: explains with a raised hand, points out, a flat-palm beat, then settles
@@ -68,9 +68,9 @@ export const ActingScene = ({frame}: {frame: number}) => {
         <planeGeometry args={[20, 20]} />
         <meshStandardMaterial color="#8a5a36" />
       </mesh>
-      <StickFigure look={speakerLook} x={-1.5} pose={poseAt(SPEAKER, t)} />
+      <StickFigure look={speakerLook} x={-1.7} pose={poseAt(SPEAKER, t)} />
       <StickFigure look={listenerLook} x={0} pose={poseAt(LISTENER, t)} />
-      <StickFigure look={smugLook} x={1.5} pose={poseAt(SMUG, t)} />
+      <StickFigure look={smugLook} x={1.7} pose={poseAt(SMUG, t)} />
     </>
   );
 };
@@ -79,7 +79,7 @@ export const StyleActing = () => {
   const frame = useCurrentFrame();
   return (
     <AbsoluteFill style={{background: '#1c1410'}}>
-      <ThreeCanvas width={1080} height={1920} shadows onCreated={level} camera={{position: [0, 1.75, 12], fov: 40}}>
+      <ThreeCanvas width={1080} height={1920} shadows onCreated={level} camera={{position: [0, 1.75, 13.5], fov: 40}}>
         <ActingScene frame={frame} />
       </ThreeCanvas>
     </AbsoluteFill>

@@ -9,11 +9,13 @@ import {Pose} from './acting';
 
 export const INK = '#120b10';
 export type Hat = 'none' | 'cap' | 'helmet' | 'fedora' | 'beanie';
-export type Knit = 'plain' | 'stripes' | 'vneck' | 'zigzag';
+export type Knit = 'fairisle' | 'stripes' | 'cable';
+export type Garment = 'jacket' | 'vest' | 'knit';
 export type StickLook = {
-  knit: string; // top colour
-  accent: string; // pattern colour
-  pattern: Knit;
+  garment: Garment; // jacket with lapels, hi-vis vest, or knitted pullover
+  knit: string; // main colour of the top
+  accent: string; // trim / pattern colour
+  pattern?: Knit; // knitted pullover only
   hat: Hat;
   hatColor: string;
   hair?: string;
@@ -29,10 +31,11 @@ const W = 960;
 const H = 1200;
 const PPU = W / CARD_W; // pixels per unit
 const BOTTOM = 0.15; // card bottom sits this far below the floor
-const HY = 2.62; // head centre
-const HR = 0.4; // head radius
-const HIP = 1.12;
-const SH_Y = 2.0; // shoulder height
+const HY = 2.55; // head centre (world)
+const HR = 0.4; // head radius in head space
+const HS = 1.25; // head scale: world head radius is 0.5
+const HIP = 1.15;
+const SH_Y = 1.9; // shoulder height
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -82,15 +85,16 @@ const disc = (g: CanvasRenderingContext2D, x: number, y: number, r: number, fill
   }
 };
 
+// Torso: short and wide, from the collar (under the head) to the hem at 1.2.
 const torsoPath = (g: CanvasRenderingContext2D) => {
   g.beginPath();
-  g.moveTo(-0.22, 2.22);
-  g.quadraticCurveTo(0, 2.3, 0.22, 2.22);
-  g.quadraticCurveTo(0.42, 2.16, 0.4, 1.9);
-  g.quadraticCurveTo(0.38, 1.4, 0.34, 1.0);
-  g.lineTo(-0.34, 1.0);
-  g.quadraticCurveTo(-0.38, 1.4, -0.4, 1.9);
-  g.quadraticCurveTo(-0.42, 2.16, -0.22, 2.22);
+  g.moveTo(-0.2, 2.1);
+  g.quadraticCurveTo(0, 2.16, 0.2, 2.1);
+  g.quadraticCurveTo(0.4, 2.06, 0.42, 1.88);
+  g.quadraticCurveTo(0.42, 1.5, 0.36, 1.2);
+  g.lineTo(-0.36, 1.2);
+  g.quadraticCurveTo(-0.42, 1.5, -0.42, 1.88);
+  g.quadraticCurveTo(-0.4, 2.06, -0.2, 2.1);
   g.closePath();
 };
 
@@ -238,6 +242,267 @@ const drawFace = (g: CanvasRenderingContext2D, p: Pose, look: StickLook, dx: num
   }
 };
 
+
+// ---- clothing: each top has its own construction and detail ----
+
+const shade = (g: CanvasRenderingContext2D, top: number, bottom: number, alpha = 0.28) => {
+  const lg = g.createLinearGradient(0, top, 0, bottom);
+  lg.addColorStop(0, 'rgba(255,255,255,0.10)');
+  lg.addColorStop(1, `rgba(0,0,0,${alpha})`);
+  g.fillStyle = lg;
+  g.fillRect(-0.5, bottom, 1, top - bottom);
+};
+
+// stitch texture: tiny V marks in a grid, so knit reads as knit
+const stitches = (g: CanvasRenderingContext2D, x0: number, x1: number, y0: number, y1: number, step: number) => {
+  g.save();
+  g.globalAlpha = 0.22;
+  g.strokeStyle = INK;
+  g.lineWidth = 0.008;
+  for (let y = y0, r = 0; y < y1; y += step, r++) {
+    for (let x = x0 + (r % 2) * step * 0.5; x < x1; x += step) {
+      g.beginPath();
+      g.moveTo(x - 0.012, y + 0.012);
+      g.lineTo(x, y - 0.008);
+      g.lineTo(x + 0.012, y + 0.012);
+      g.stroke();
+    }
+  }
+  g.restore();
+};
+
+const drawKnit = (g: CanvasRenderingContext2D, look: StickLook) => {
+  // ribbed hem and collar
+  g.strokeStyle = look.accent;
+  g.lineWidth = 0.012;
+  for (let x = -0.4; x <= 0.4; x += 0.03) {
+    g.beginPath();
+    g.moveTo(x, 1.2);
+    g.lineTo(x, 1.32);
+    g.moveTo(x, 2.02);
+    g.lineTo(x, 2.12);
+    g.stroke();
+  }
+  g.fillStyle = look.accent;
+  g.fillRect(-0.5, 1.2, 1, 0.04);
+  g.fillRect(-0.5, 1.3, 1, 0.03);
+  stitches(g, -0.42, 0.42, 1.36, 2.0, 0.045);
+
+  if (look.pattern === 'fairisle') {
+    // rows of diamonds with a dot in the middle
+    for (let r = 0; r < 6; r++) {
+      const y = 1.4 + r * 0.1;
+      for (let c = 0; c < 5; c++) {
+        const cx = -0.32 + c * 0.16 + (r % 2) * 0.08;
+        g.beginPath();
+        g.moveTo(cx, y + 0.05);
+        g.lineTo(cx + 0.055, y);
+        g.lineTo(cx, y - 0.05);
+        g.lineTo(cx - 0.055, y);
+        g.closePath();
+        g.fillStyle = look.accent;
+        g.fill();
+        g.beginPath();
+        g.arc(cx, y, 0.016, 0, Math.PI * 2);
+        g.fillStyle = look.knit;
+        g.fill();
+      }
+    }
+  } else if (look.pattern === 'cable') {
+    // twisted cable columns
+    for (const cx of [-0.24, 0, 0.24]) {
+      for (const off of [-0.022, 0.022]) {
+        g.beginPath();
+        for (let y = 1.3, i = 0; y <= 2.0; y += 0.01, i++) {
+          const x = cx + off + 0.03 * Math.sin((y / 0.2) * Math.PI * 2 + off * 30);
+          i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+        }
+        g.lineWidth = 0.03;
+        g.strokeStyle = look.accent;
+        g.stroke();
+      }
+    }
+  } else {
+    // stripes with a thin line between
+    for (let y = 1.42; y < 2.0; y += 0.14) {
+      g.fillStyle = look.accent;
+      g.fillRect(-0.5, y, 1, 0.06);
+      g.fillStyle = look.knit;
+      g.fillRect(-0.5, y + 0.07, 1, 0.012);
+    }
+  }
+  shade(g, 2.1, 1.2, 0.3);
+};
+
+const drawJacket = (g: CanvasRenderingContext2D, look: StickLook) => {
+  const gold = look.accent;
+  // stand collar
+  g.fillStyle = shadeHex(look.knit, -0.25);
+  g.fillRect(-0.15, 2.04, 0.3, 0.12);
+  g.lineWidth = 0.02;
+  g.strokeStyle = INK;
+  g.strokeRect(-0.15, 2.04, 0.3, 0.12);
+  g.fillStyle = gold;
+  g.fillRect(-0.15, 2.13, 0.3, 0.02);
+  // shirt collar points
+  g.beginPath();
+  g.moveTo(-0.1, 2.06);
+  g.lineTo(0, 1.98);
+  g.lineTo(0.1, 2.06);
+  g.fillStyle = '#f4f1ea';
+  g.fill();
+  g.stroke();
+  // lapels: lighter facing with a notch
+  for (const s of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(s * 0.04, 2.0);
+    g.lineTo(s * 0.2, 2.02);
+    g.lineTo(s * 0.26, 1.42);
+    g.lineTo(s * 0.12, 1.12);
+    g.lineTo(s * 0.02, 1.52);
+    g.closePath();
+    g.fillStyle = shadeHex(look.knit, 0.12);
+    g.fill();
+    g.lineWidth = 0.02;
+    g.strokeStyle = INK;
+    g.stroke();
+    // lapel stitching
+    g.beginPath();
+    g.moveTo(s * 0.08, 1.9);
+    g.lineTo(s * 0.2, 1.4);
+    g.setLineDash([0.02, 0.02]);
+    g.lineWidth = 0.008;
+    g.strokeStyle = gold;
+    g.stroke();
+    g.setLineDash([]);
+  }
+  // double row of gold buttons
+  for (const s of [-1, 1]) {
+    for (const y of [1.78, 1.56]) {
+      disc(g, s * 0.1, y, 0.028, gold, 0.01);
+    }
+  }
+  // breast pocket with a flap, on the left
+  g.fillStyle = shadeHex(look.knit, -0.1);
+  g.fillRect(-0.3, 1.7, 0.14, 0.12);
+  g.lineWidth = 0.012;
+  g.strokeStyle = INK;
+  g.strokeRect(-0.3, 1.7, 0.14, 0.12);
+  g.beginPath();
+  g.moveTo(-0.3, 1.8);
+  g.lineTo(-0.16, 1.8);
+  g.stroke();
+  // shoulder boards
+  for (const s of [-1, 1]) {
+    g.fillStyle = gold;
+    g.fillRect(s > 0 ? 0.26 : -0.4, 1.96, 0.14, 0.07);
+    g.lineWidth = 0.012;
+    g.strokeStyle = INK;
+    g.strokeRect(s > 0 ? 0.26 : -0.4, 1.96, 0.14, 0.07);
+  }
+  // belt with buckle
+  g.fillStyle = INK;
+  g.fillRect(-0.42, 1.24, 0.84, 0.07);
+  g.fillStyle = gold;
+  g.fillRect(-0.06, 1.23, 0.12, 0.09);
+  g.lineWidth = 0.01;
+  g.strokeStyle = INK;
+  g.strokeRect(-0.06, 1.23, 0.12, 0.09);
+  // fold lines in the cloth
+  g.lineWidth = 0.01;
+  g.strokeStyle = 'rgba(0,0,0,0.35)';
+  for (const x of [-0.3, 0.32]) {
+    g.beginPath();
+    g.moveTo(x, 1.5);
+    g.quadraticCurveTo(x * 1.1, 1.35, x * 1.02, 1.26);
+    g.stroke();
+  }
+  shade(g, 2.1, 1.2, 0.3);
+};
+
+const drawVest = (g: CanvasRenderingContext2D, look: StickLook) => {
+  // shirt under the vest
+  g.beginPath();
+  g.moveTo(-0.14, 2.1);
+  g.lineTo(0, 1.96);
+  g.lineTo(0.14, 2.1);
+  g.closePath();
+  g.fillStyle = '#f4f1ea';
+  g.fill();
+  g.lineWidth = 0.012;
+  g.strokeStyle = INK;
+  g.stroke();
+  // reflective bands with diagonal hatch
+  for (const y of [1.5, 1.6]) {
+    g.fillStyle = look.accent;
+    g.fillRect(-0.5, y, 1, 0.05);
+    g.strokeStyle = 'rgba(60,60,60,0.5)';
+    g.lineWidth = 0.008;
+    g.beginPath();
+    for (let x = -0.5; x < 0.5; x += 0.035) {
+      g.moveTo(x, y);
+      g.lineTo(x + 0.025, y + 0.05);
+    }
+    g.stroke();
+  }
+  // zip
+  g.setLineDash([0.03, 0.02]);
+  g.lineWidth = 0.02;
+  g.strokeStyle = '#d6d2c6';
+  g.beginPath();
+  g.moveTo(0, 2.0);
+  g.lineTo(0, 1.2);
+  g.stroke();
+  g.setLineDash([]);
+  // chest pockets with flaps
+  for (const s of [-1, 1]) {
+    const px = s > 0 ? 0.1 : -0.28;
+    g.fillStyle = shadeHex(look.knit, -0.12);
+    g.fillRect(px, 1.78, 0.18, 0.15);
+    g.lineWidth = 0.012;
+    g.strokeStyle = INK;
+    g.strokeRect(px, 1.78, 0.18, 0.15);
+    g.beginPath();
+    g.moveTo(px, 1.86);
+    g.lineTo(px + 0.18, 1.86);
+    g.stroke();
+    // pen in pocket
+    g.beginPath();
+    g.moveTo(px + 0.05, 1.93);
+    g.lineTo(px + 0.05, 1.99);
+    g.lineWidth = 0.014;
+    g.strokeStyle = '#2a4aa0';
+    g.stroke();
+  }
+  // straps over the shoulders
+  for (const s of [-1, 1]) {
+    g.fillStyle = shadeHex(look.knit, -0.15);
+    g.fillRect(s > 0 ? 0.14 : -0.2, 2.0, 0.07, 0.12);
+  }
+  // hip tool loop and cargo pocket
+  g.beginPath();
+  g.arc(0.34, 1.3, 0.035, 0, Math.PI * 2);
+  g.lineWidth = 0.014;
+  g.strokeStyle = INK;
+  g.stroke();
+  g.fillStyle = shadeHex(look.knit, -0.1);
+  g.fillRect(-0.4, 1.3, 0.2, 0.22);
+  g.strokeStyle = INK;
+  g.lineWidth = 0.012;
+  g.strokeRect(-0.4, 1.3, 0.2, 0.22);
+  shade(g, 2.1, 1.2, 0.25);
+};
+
+// darken or lighten a #rrggbb colour by k in [-1, 1]
+const shadeHex = (hex: string, k: number) => {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v: number) => {
+    const c = k < 0 ? v * (1 + k) : v + (255 - v) * k;
+    return Math.round(Math.min(255, Math.max(0, c)));
+  };
+  return `rgb(${ch((n >> 16) & 255)},${ch((n >> 8) & 255)},${ch(n & 255)})`;
+};
+
 export const drawStick = (g: CanvasRenderingContext2D, p: Pose, look: StickLook) => {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, W, H);
@@ -263,31 +528,16 @@ export const drawStick = (g: CanvasRenderingContext2D, p: Pose, look: StickLook)
   g.rotate(-p.lean);
   g.translate(0, -HIP);
 
-  // knitted top
+  // top: base colour, then the garment's own construction
   torsoPath(g);
   g.fillStyle = look.knit;
   g.fill();
   g.save();
   torsoPath(g);
   g.clip();
-  g.fillStyle = look.accent;
-  g.strokeStyle = look.accent;
-  if (look.pattern === 'stripes') {
-    for (let y = 1.1; y < 2.3; y += 0.2) g.fillRect(-0.5, y, 1, 0.07);
-  } else if (look.pattern === 'zigzag') {
-    g.fillRect(-0.5, 1.02, 1, 0.1);
-    g.lineWidth = 0.07;
-    g.beginPath();
-    for (let i = 0, x = -0.4; x <= 0.4 + 1e-6; i++, x += 0.1) g.lineTo(x, i % 2 ? 1.28 : 1.12);
-    g.stroke();
-  } else if (look.pattern === 'vneck') {
-    g.lineWidth = 0.09;
-    g.beginPath();
-    g.moveTo(-0.22, 2.26);
-    g.lineTo(0, 1.82);
-    g.lineTo(0.22, 2.26);
-    g.stroke();
-  }
+  if (look.garment === 'jacket') drawJacket(g, look);
+  else if (look.garment === 'vest') drawVest(g, look);
+  else drawKnit(g, look);
   g.restore();
   torsoPath(g);
   g.lineWidth = 0.04;
@@ -330,6 +580,7 @@ export const drawStick = (g: CanvasRenderingContext2D, p: Pose, look: StickLook)
   g.save();
   g.translate(0, HY);
   g.rotate(-p.tilt);
+  g.scale(HS, HS);
   const grad = g.createRadialGradient(-0.12, 0.14, 0.02, 0, 0, HR);
   grad.addColorStop(0, '#ffffff');
   grad.addColorStop(1, '#e4dfd7');
@@ -376,11 +627,11 @@ export const StickFigure = ({look, x = 0, pose}: {look: StickLook; x?: number; p
       <mesh position={[0, CARD_H / 2 - BOTTOM, 0]} material={mat}>
         <planeGeometry args={[CARD_W, CARD_H]} />
       </mesh>
-      <mesh position={[0, 1.6, 0]} castShadow material={hidden}>
-        <boxGeometry args={[0.8, 1.22, 0.3]} />
+      <mesh position={[0, 1.65, 0]} castShadow material={hidden}>
+        <boxGeometry args={[0.84, 0.9, 0.3]} />
       </mesh>
       <mesh position={[0, HY, 0]} castShadow material={hidden}>
-        <sphereGeometry args={[HR, 16, 12]} />
+        <sphereGeometry args={[HR * HS, 16, 12]} />
       </mesh>
       {[-1, 1].map((s) => (
         <mesh key={s} position={[s * 0.17, 0.6, 0]} castShadow material={hidden}>
