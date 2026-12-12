@@ -1,6 +1,7 @@
 import React from 'react';
 import {AbsoluteFill, useCurrentFrame} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
+import {useThree} from '@react-three/fiber';
 import {StickFigure, StickLook} from './Stick';
 import {Key, sample, blinkAt, Pose} from './acting';
 import {RoomScene} from './Room';
@@ -59,8 +60,8 @@ const poseAt = (keys: Key[], t: number): Pose => {
 };
 
 // Figures stand in the room: drawn at 3.25 units, so scaled to about 1.6 m, a little in front of the back wall.
-const FIG_Z = 0.3;
-const FIG_S = 0.5;
+const FIG_Z = 1.0;
+const FIG_S = 0.55;
 
 export const ActingFigures = ({frame}: {frame: number}) => {
   const t = frame / 30;
@@ -73,11 +74,30 @@ export const ActingFigures = ({frame}: {frame: number}) => {
   );
 };
 
+// Camera as narrator: the whole room first, then a slow dolly in to the three figures so the clothing reads.
+// Frames 0-90: whole room. Frames 90-150: dolly in (smootherstep). Then hold on the figures.
+const ease = (x: number) => {
+  const k = Math.min(1, Math.max(0, x));
+  return k * k * k * (k * (k * 6 - 15) + 10);
+};
+const lerp3 = (a: number[], b: number[], k: number) => a.map((v, i) => v + (b[i] - v) * k);
+
+const CameraRig = ({frame}: {frame: number}) => {
+  const {camera} = useThree();
+  const k = ease((frame - 90) / 60);
+  const pos = lerp3([0, 1.7, 8.6], [0, 1.5, 5.8], k);
+  const target = lerp3([0, 1.5, -1], [0, 1.6, 1.0], k);
+  camera.position.set(pos[0], pos[1], pos[2]);
+  camera.lookAt(target[0], target[1], target[2]);
+  return null;
+};
+
 export const StyleActing = () => {
   const frame = useCurrentFrame();
   return (
     <AbsoluteFill style={{background: '#1e1510'}}>
-      <ThreeCanvas width={1080} height={1920} shadows onCreated={level} camera={{position: [0, 1.5, 5.4], fov: 58}}>
+      <ThreeCanvas width={1080} height={1920} shadows camera={{position: [0, 1.7, 8.6], fov: 58}}>
+        <CameraRig frame={frame} />
         <RoomScene f={frame} />
         <ActingFigures frame={frame} />
       </ThreeCanvas>

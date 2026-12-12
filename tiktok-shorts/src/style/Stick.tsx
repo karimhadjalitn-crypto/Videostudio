@@ -27,8 +27,8 @@ export type StickLook = {
 
 export const CARD_W = 2.6; // world units
 export const CARD_H = 3.25;
-const W = 960;
-const H = 1200;
+const W = 1440; // card resolution: detail survives a full-room shot
+const H = 1800;
 const PPU = W / CARD_W; // pixels per unit
 const BOTTOM = 0.15; // card bottom sits this far below the floor
 const HY = 2.55; // head centre (world)
@@ -243,21 +243,35 @@ const drawFace = (g: CanvasRenderingContext2D, p: Pose, look: StickLook, dx: num
 };
 
 
-// ---- clothing: each top has its own construction and detail ----
+// ---- clothing: each top has its own construction and depth ----
 
 // Light comes from the upper left. Shapes get a lit side and a shadow side, so they read as cloth.
 const LIGHT = [-0.35, 0.5];
+const BLUR = 12; // soft shadow radius in canvas pixels (card is 1440 px wide)
 
-// Button that sits proud of the cloth: cast shadow down-right, lit rim up-left, two holes.
+// Draw something with a soft cast shadow (pixel units, not affected by the card transform).
+const soft = (g: CanvasRenderingContext2D, blur: number, color: string, ox: number, oy: number, fn: () => void) => {
+  g.save();
+  g.shadowBlur = blur;
+  g.shadowColor = color;
+  g.shadowOffsetX = ox;
+  g.shadowOffsetY = oy;
+  fn();
+  g.restore();
+};
+
+// Button that sits proud of the cloth: soft drop shadow, lit rim up-left, two holes.
 const button = (g: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) => {
-  g.beginPath();
-  g.arc(x + 0.014, y - 0.016, r * 1.05, 0, Math.PI * 2);
-  g.fillStyle = 'rgba(0,0,0,0.45)';
-  g.fill();
+  soft(g, BLUR * 1.1, 'rgba(0,0,0,0.7)', 6, 9, () => {
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = color;
+    g.fill();
+  });
   const gr = g.createRadialGradient(x + LIGHT[0] * r * 0.5, y + LIGHT[1] * r * 0.5, r * 0.1, x, y, r);
   gr.addColorStop(0, '#fff6d6');
   gr.addColorStop(0.35, color);
-  gr.addColorStop(1, shadeHex(color.startsWith('#') ? color : '#c9a13a', -0.45));
+  gr.addColorStop(1, shadeHex(color.startsWith('#') ? color : '#c9a13a', -0.5));
   g.beginPath();
   g.arc(x, y, r, 0, Math.PI * 2);
   g.fillStyle = gr;
@@ -268,156 +282,204 @@ const button = (g: CanvasRenderingContext2D, x: number, y: number, r: number, co
   for (const d of [-1, 1]) {
     g.beginPath();
     g.arc(x + d * r * 0.36, y, r * 0.16, 0, Math.PI * 2);
-    g.fillStyle = 'rgba(40,20,0,0.7)';
+    g.fillStyle = 'rgba(40,20,0,0.75)';
     g.fill();
   }
 };
 
-// Fold in the cloth: a dark crease with a light edge beside it.
+// Fold in the cloth: soft shadow band, crisp dark crease, light edge beside it.
 const fold = (g: CanvasRenderingContext2D, pts: [number, number][], w = 0.02) => {
-  const path = () => {
+  const path = (dx = 0, dy = 0) => {
     g.beginPath();
-    g.moveTo(pts[0][0], pts[0][1]);
-    g.quadraticCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1]);
+    g.moveTo(pts[0][0] + dx, pts[0][1] + dy);
+    g.quadraticCurveTo(pts[1][0] + dx, pts[1][1] + dy, pts[2][0] + dx, pts[2][1] + dy);
   };
+  g.lineCap = 'round';
+  soft(g, BLUR, 'rgba(0,0,0,0.55)', 0, 0, () => {
+    path();
+    g.lineWidth = w * 2.2;
+    g.strokeStyle = 'rgba(0,0,0,0.18)';
+    g.stroke();
+  });
   path();
   g.lineWidth = w;
-  g.strokeStyle = 'rgba(0,0,0,0.32)';
-  g.lineCap = 'round';
+  g.strokeStyle = 'rgba(0,0,0,0.42)';
   g.stroke();
-  g.save();
-  g.translate(0.012, 0.01);
-  path();
+  path(0.012, 0.01);
   g.lineWidth = w * 0.35;
-  g.strokeStyle = 'rgba(255,255,255,0.18)';
+  g.strokeStyle = 'rgba(255,255,255,0.22)';
   g.stroke();
-  g.restore();
 };
 
-// Sewn seam: dashed thread line.
-const seam = (g: CanvasRenderingContext2D, pts: [number, number][], color = 'rgba(255,240,200,0.55)') => {
-  g.beginPath();
-  g.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+// Sewn seam: raised thread, a light stitch with a dark shadow under it.
+const seam = (g: CanvasRenderingContext2D, pts: [number, number][], color = 'rgba(255,240,200,0.6)') => {
+  const path = (dx: number, dy: number) => {
+    g.beginPath();
+    g.moveTo(pts[0][0] + dx, pts[0][1] + dy);
+    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0] + dx, pts[i][1] + dy);
+  };
   g.setLineDash([0.02, 0.016]);
   g.lineWidth = 0.009;
+  path(0.004, -0.005);
+  g.strokeStyle = 'rgba(0,0,0,0.45)';
+  g.stroke();
+  path(0, 0);
   g.strokeStyle = color;
   g.stroke();
   g.setLineDash([]);
 };
 
-// Pocket opening: shadow inside the top edge makes it look cut into the cloth.
+// Pocket: soft drop shadow, dark inner top edge, flap with its own shadow.
 const pocket = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, base: string, flap: boolean) => {
-  g.fillStyle = shadeHex(base, -0.35);
+  soft(g, BLUR, 'rgba(0,0,0,0.5)', 3, 5, () => {
+    g.fillStyle = shadeHex(base, -0.2);
+    g.fillRect(x, y, w, h);
+  });
+  g.fillStyle = shadeHex(base, -0.4);
   g.fillRect(x, y, w, h);
-  g.fillStyle = shadeHex(base, -0.12);
-  g.fillRect(x + 0.01, y + 0.01, w - 0.02, h - 0.03);
+  const ig = g.createLinearGradient(0, y + h, 0, y + h * 0.4);
+  ig.addColorStop(0, shadeHex(base, -0.1));
+  ig.addColorStop(1, 'rgba(0,0,0,0.6)');
+  g.fillStyle = ig;
+  g.fillRect(x + 0.01, y + 0.01, w - 0.02, h - 0.02);
   g.lineWidth = 0.012;
   g.strokeStyle = INK;
   g.strokeRect(x, y, w, h);
   if (flap) {
-    g.fillStyle = shadeHex(base, 0.05);
-    g.fillRect(x - 0.01, y + h - 0.035, w + 0.02, 0.04);
-    g.strokeRect(x - 0.01, y + h - 0.035, w + 0.02, 0.04);
-    g.fillStyle = 'rgba(0,0,0,0.3)';
-    g.fillRect(x - 0.01, y + h - 0.045, w + 0.02, 0.012);
+    soft(g, BLUR * 0.8, 'rgba(0,0,0,0.5)', 2, 4, () => {
+      g.fillStyle = shadeHex(base, 0.06);
+      g.fillRect(x - 0.01, y + h - 0.04, w + 0.02, 0.045);
+    });
+    g.strokeRect(x - 0.01, y + h - 0.04, w + 0.02, 0.045);
+    g.fillStyle = 'rgba(255,255,255,0.18)';
+    g.fillRect(x - 0.01, y + h + 0.001, w + 0.02, 0.006);
   }
 };
 
-const stitches = (g: CanvasRenderingContext2D, x0: number, x1: number, y0: number, y1: number, step: number) => {
+// Knit stitches: V marks with a light edge and a dark edge, so the surface has relief.
+const stitches = (g: CanvasRenderingContext2D, x0: number, x1: number, y0: number, y1: number, step: number, alpha = 0.3) => {
   g.save();
-  g.globalAlpha = 0.22;
-  g.strokeStyle = INK;
   g.lineWidth = 0.008;
   for (let y = y0, r = 0; y < y1; y += step, r++) {
     for (let x = x0 + (r % 2) * step * 0.5; x < x1; x += step) {
-      g.beginPath();
-      g.moveTo(x - 0.012, y + 0.012);
-      g.lineTo(x, y - 0.008);
-      g.lineTo(x + 0.012, y + 0.012);
-      g.stroke();
+      for (const [dx, dy, col] of [[0.003, -0.003, 'rgba(255,255,255,' + alpha * 0.5 + ')'], [0, 0, 'rgba(0,0,0,' + alpha + ')']] as const) {
+        g.beginPath();
+        g.moveTo(x - 0.012 + dx, y + 0.012 + dy);
+        g.lineTo(x + dx, y - 0.008 + dy);
+        g.lineTo(x + 0.012 + dx, y + 0.012 + dy);
+        g.strokeStyle = col;
+        g.stroke();
+      }
     }
   }
   g.restore();
 };
 
-// Shading over the whole torso: lit upper-left, darker toward the hem and the sides.
+// Shading over the whole torso: lit upper-left, darker toward the hem, sides turn away.
 const torsoShade = (g: CanvasRenderingContext2D) => {
   const lg = g.createLinearGradient(0, 2.1, 0, 1.2);
-  lg.addColorStop(0, 'rgba(255,255,255,0.12)');
+  lg.addColorStop(0, 'rgba(255,255,255,0.14)');
   lg.addColorStop(0.5, 'rgba(0,0,0,0)');
-  lg.addColorStop(1, 'rgba(0,0,0,0.3)');
+  lg.addColorStop(1, 'rgba(0,0,0,0.42)');
   g.fillStyle = lg;
   g.fillRect(-0.5, 1.2, 1, 0.9);
-  const rg = g.createRadialGradient(0, 1.8, 0.15, 0, 1.7, 0.6);
+  const rg = g.createRadialGradient(LIGHT[0] * 0.2, 1.75, 0.12, 0, 1.7, 0.62);
   rg.addColorStop(0, 'rgba(0,0,0,0)');
-  rg.addColorStop(1, 'rgba(0,0,0,0.35)');
+  rg.addColorStop(0.8, 'rgba(0,0,0,0.3)');
+  rg.addColorStop(1, 'rgba(0,0,0,0.5)');
   g.fillStyle = rg;
   g.fillRect(-0.5, 1.2, 1, 0.9);
+  // rim shadow along both sides of the body
+  for (const sd of [-1, 1]) {
+    const e = g.createLinearGradient(sd * 0.42, 0, sd * 0.2, 0);
+    e.addColorStop(0, 'rgba(0,0,0,0.45)');
+    e.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = e;
+    g.fillRect(sd > 0 ? 0.2 : -0.5, 1.2, 0.3, 0.9);
+  }
+};
+
+// Ribbed band: vertical ribs, each with a lit face and a shadowed face.
+const ribs = (g: CanvasRenderingContext2D, y0: number, h: number, step = 0.026) => {
+  for (let x = -0.42; x <= 0.42; x += step) {
+    g.fillStyle = 'rgba(0,0,0,0.38)';
+    g.fillRect(x, y0, step * 0.45, h);
+    g.fillStyle = 'rgba(255,255,255,0.16)';
+    g.fillRect(x + step * 0.45, y0, step * 0.3, h);
+  }
 };
 
 const drawKnit = (g: CanvasRenderingContext2D, look: StickLook) => {
-  // ribbed hem and collar, each rib shaded
-  for (let x = -0.42; x <= 0.42; x += 0.028) {
-    g.fillStyle = 'rgba(0,0,0,0.22)';
-    g.fillRect(x, 1.2, 0.012, 0.13);
-    g.fillStyle = 'rgba(255,255,255,0.12)';
-    g.fillRect(x + 0.012, 1.2, 0.01, 0.13);
-    g.fillStyle = 'rgba(0,0,0,0.22)';
-    g.fillRect(x, 1.98, 0.012, 0.13);
-    g.fillStyle = 'rgba(255,255,255,0.12)';
-    g.fillRect(x + 0.012, 1.98, 0.01, 0.13);
-  }
+  // ribbed hem and neck band; the hem casts a shadow onto the cloth above it
+  soft(g, BLUR, 'rgba(0,0,0,0.5)', 0, 6, () => {
+    g.fillStyle = shadeHex(look.knit, -0.35);
+    g.fillRect(-0.5, 1.33, 1, 0.02);
+  });
+  ribs(g, 1.2, 0.13);
+  ribs(g, 1.97, 0.13);
   g.fillStyle = shadeHex(look.knit, -0.3);
   g.fillRect(-0.5, 1.32, 1, 0.02);
   g.fillRect(-0.5, 1.96, 1, 0.02);
-  stitches(g, -0.42, 0.42, 1.36, 1.94, 0.04);
+  stitches(g, -0.42, 0.42, 1.36, 1.94, 0.04, 0.3);
 
   if (look.pattern === 'fairisle') {
-    // embossed diamonds: each has a lit top-left edge and a dark bottom-right edge
+    // raised diamonds: each casts a soft shadow onto the knit, then a lit top edge
     for (let r = 0; r < 6; r++) {
       const y = 1.4 + r * 0.1;
       for (let c = 0; c < 5; c++) {
         const cx = -0.32 + c * 0.16 + (r % 2) * 0.08;
-        const diamond = (dx: number, dy: number) => {
+        const diamond = () => {
           g.beginPath();
-          g.moveTo(cx + dx, y + 0.05 + dy);
-          g.lineTo(cx + 0.055 + dx, y + dy);
-          g.lineTo(cx + dx, y - 0.05 + dy);
-          g.lineTo(cx - 0.055 + dx, y + dy);
+          g.moveTo(cx, y + 0.05);
+          g.lineTo(cx + 0.055, y);
+          g.lineTo(cx, y - 0.05);
+          g.lineTo(cx - 0.055, y);
           g.closePath();
         };
-        diamond(0.006, -0.008);
-        g.fillStyle = 'rgba(0,0,0,0.4)';
+        soft(g, BLUR * 0.9, 'rgba(0,0,0,0.55)', 4, 6, () => {
+          diamond();
+          g.fillStyle = shadeHex(look.accent, -0.3);
+          g.fill();
+        });
+        diamond();
+        const dg = g.createLinearGradient(cx - 0.05, y + 0.05, cx + 0.05, y - 0.05);
+        dg.addColorStop(0, shadeHex(look.accent, 0.25));
+        dg.addColorStop(0.5, look.accent);
+        dg.addColorStop(1, shadeHex(look.accent, -0.3));
+        g.fillStyle = dg;
         g.fill();
-        diamond(0, 0);
-        g.fillStyle = look.accent;
-        g.fill();
-        g.lineWidth = 0.006;
-        g.strokeStyle = 'rgba(0,0,0,0.5)';
+        g.lineWidth = 0.007;
+        g.strokeStyle = 'rgba(0,0,0,0.6)';
         g.stroke();
         g.beginPath();
         g.arc(cx, y, 0.016, 0, Math.PI * 2);
-        g.fillStyle = shadeHex(look.knit, -0.15);
+        g.fillStyle = shadeHex(look.knit, -0.2);
         g.fill();
       }
-      // thin contrast line under each diamond row
-      g.fillStyle = 'rgba(0,0,0,0.25)';
-      g.fillRect(-0.45, y - 0.065, 0.9, 0.008);
     }
   } else if (look.pattern === 'cable') {
     for (const cx of [-0.24, 0, 0.24]) {
       for (const off of [-0.022, 0.022]) {
-        g.beginPath();
-        for (let y = 1.3, i = 0; y <= 2.0; y += 0.01, i++) {
-          const x = cx + off + 0.03 * Math.sin((y / 0.2) * Math.PI * 2 + off * 30);
-          i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
-        }
-        g.lineWidth = 0.034;
-        g.strokeStyle = 'rgba(0,0,0,0.3)';
-        g.stroke();
-        g.lineWidth = 0.026;
+        const path = () => {
+          g.beginPath();
+          for (let y = 1.3, i = 0; y <= 2.0; y += 0.01, i++) {
+            const x = cx + off + 0.03 * Math.sin((y / 0.2) * Math.PI * 2 + off * 30);
+            i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+          }
+        };
+        soft(g, BLUR, 'rgba(0,0,0,0.5)', 4, 4, () => {
+          path();
+          g.lineWidth = 0.04;
+          g.strokeStyle = 'rgba(0,0,0,0.5)';
+          g.stroke();
+        });
+        path();
+        g.lineWidth = 0.03;
         g.strokeStyle = look.accent;
+        g.stroke();
+        path();
+        g.lineWidth = 0.008;
+        g.strokeStyle = 'rgba(255,255,255,0.25)';
         g.stroke();
       }
     }
@@ -425,124 +487,181 @@ const drawKnit = (g: CanvasRenderingContext2D, look: StickLook) => {
     for (let y = 1.42; y < 1.96; y += 0.14) {
       g.fillStyle = look.accent;
       g.fillRect(-0.5, y, 1, 0.06);
-      g.fillStyle = 'rgba(0,0,0,0.25)';
-      g.fillRect(-0.5, y + 0.06, 1, 0.012);
+      g.fillStyle = 'rgba(255,255,255,0.14)';
+      g.fillRect(-0.5, y, 1, 0.012);
+      g.fillStyle = 'rgba(0,0,0,0.4)';
+      g.fillRect(-0.5, y + 0.06, 1, 0.016);
       g.fillStyle = look.knit;
-      g.fillRect(-0.5, y + 0.075, 1, 0.012);
+      g.fillRect(-0.5, y + 0.078, 1, 0.012);
     }
   }
-  // soft folds where the body bends
-  fold(g, [[-0.3, 1.9], [-0.26, 1.6], [-0.3, 1.36]], 0.025);
-  fold(g, [[0.3, 1.9], [0.27, 1.6], [0.31, 1.34]], 0.025);
+  // raglan seams from the neck band to the armpits, and the folds at the armpits and waist
+  for (const sd of [-1, 1]) {
+    seam(g, [[sd * 0.2, 2.02], [sd * 0.34, 1.92], [sd * 0.4, 1.7]], 'rgba(255,255,255,0.3)');
+  }
+  fold(g, [[-0.3, 1.9], [-0.26, 1.6], [-0.3, 1.36]], 0.03);
+  fold(g, [[0.3, 1.9], [0.27, 1.6], [0.31, 1.34]], 0.03);
   torsoShade(g);
 };
 
 const drawJacket = (g: CanvasRenderingContext2D, look: StickLook) => {
   const gold = look.accent;
   const navyLight = shadeHex(look.knit, 0.14);
-  // stand collar with a fold line
-  g.fillStyle = shadeHex(look.knit, -0.3);
+  // stand collar: soft shadow onto the chest below it, then the collar itself
+  soft(g, BLUR * 1.5, 'rgba(0,0,0,0.6)', 0, 8, () => {
+    g.fillStyle = shadeHex(look.knit, -0.4);
+    g.fillRect(-0.3, 1.99, 0.6, 0.02);
+  });
+  g.fillStyle = shadeHex(look.knit, -0.35);
+  g.fillRect(-0.16, 2.03, 0.32, 0.13);
+  const cg = g.createLinearGradient(-0.16, 0, 0.16, 0);
+  cg.addColorStop(0, 'rgba(255,255,255,0.12)');
+  cg.addColorStop(1, 'rgba(0,0,0,0.3)');
+  g.fillStyle = cg;
   g.fillRect(-0.16, 2.03, 0.32, 0.13);
   g.lineWidth = 0.02;
   g.strokeStyle = INK;
   g.strokeRect(-0.16, 2.03, 0.32, 0.13);
   g.fillStyle = gold;
   g.fillRect(-0.16, 2.14, 0.32, 0.02);
-  seam(g, [[-0.14, 2.06], [0.14, 2.06]], 'rgba(255,230,160,0.4)');
-  // shirt collar points
-  g.beginPath();
-  g.moveTo(-0.1, 2.05);
-  g.lineTo(0, 1.96);
-  g.lineTo(0.1, 2.05);
-  g.fillStyle = '#f4f1ea';
-  g.fill();
+  seam(g, [[-0.14, 2.06], [0.14, 2.06]], 'rgba(255,230,160,0.5)');
+  // shirt collar points, casting a shadow on the stand collar
+  soft(g, BLUR * 0.7, 'rgba(0,0,0,0.5)', 3, 4, () => {
+    g.beginPath();
+    g.moveTo(-0.1, 2.05);
+    g.lineTo(0, 1.96);
+    g.lineTo(0.1, 2.05);
+    g.fillStyle = '#e9e5dc';
+    g.fill();
+  });
   g.lineWidth = 0.01;
   g.strokeStyle = INK;
   g.stroke();
-  // lapels: lit facing, lining edge, stitched edge, notch
+  // lapels: a rolled facing with a lit edge, a shadowed fold, a stitched edge and a buttonhole
   for (const sd of [-1, 1]) {
-    g.beginPath();
-    g.moveTo(sd * 0.04, 2.0);
-    g.lineTo(sd * 0.2, 2.02);
-    g.lineTo(sd * 0.27, 1.42);
-    g.lineTo(sd * 0.13, 1.1);
-    g.lineTo(sd * 0.02, 1.5);
-    g.closePath();
-    g.fillStyle = navyLight;
+    const lapel = () => {
+      g.beginPath();
+      g.moveTo(sd * 0.04, 2.0);
+      g.lineTo(sd * 0.2, 2.02);
+      g.lineTo(sd * 0.27, 1.42);
+      g.lineTo(sd * 0.13, 1.1);
+      g.lineTo(sd * 0.02, 1.5);
+      g.closePath();
+    };
+    soft(g, BLUR * 1.2, 'rgba(0,0,0,0.6)', sd * 6, 8, () => {
+      lapel();
+      g.fillStyle = shadeHex(look.knit, -0.4);
+      g.fill();
+    });
+    lapel();
+    const lg = g.createLinearGradient(sd * 0.27, 1.42, sd * 0.02, 2.0);
+    lg.addColorStop(0, shadeHex(look.knit, -0.1));
+    lg.addColorStop(1, navyLight);
+    g.fillStyle = lg;
     g.fill();
     g.lineWidth = 0.02;
     g.strokeStyle = INK;
     g.stroke();
-    seam(g, [[sd * 0.1, 1.94], [sd * 0.22, 1.5], [sd * 0.2, 1.3]], 'rgba(255,230,160,0.5)');
-    fold(g, [[sd * 0.16, 1.7], [sd * 0.2, 1.5], [sd * 0.18, 1.3]], 0.014);
+    seam(g, [[sd * 0.1, 1.94], [sd * 0.22, 1.5], [sd * 0.2, 1.3]], 'rgba(255,230,160,0.55)');
+    fold(g, [[sd * 0.16, 1.7], [sd * 0.2, 1.5], [sd * 0.18, 1.3]], 0.016);
+    // buttonhole with a gold lapel pin
+    g.fillStyle = 'rgba(0,0,0,0.7)';
+    g.fillRect(sd * 0.17 - 0.012, 1.8, 0.024, 0.006);
+    disc(g, sd * 0.17, 1.84, 0.012, gold, 0.006);
   }
-  // shoulder seams and sleeve seams
+  // shoulder seams
   for (const sd of [-1, 1]) {
-    seam(g, [[sd * 0.4, 1.9], [sd * 0.32, 2.0]], 'rgba(255,255,255,0.3)');
+    seam(g, [[sd * 0.4, 1.9], [sd * 0.32, 2.0]], 'rgba(255,255,255,0.35)');
   }
-  // double row of buttons that sit proud of the cloth
+  // double row of buttons that stand proud of the cloth
   for (const sd of [-1, 1]) {
     for (const y of [1.78, 1.56]) {
       button(g, sd * 0.1, y, 0.03, gold);
     }
   }
-  // breast pocket with flap, on the left
+  // breast pocket with flap, on the left; pen clip standing out of it
   pocket(g, -0.31, 1.66, 0.15, 0.13, look.knit, true);
-  // pen clip in the pocket
-  g.fillStyle = '#c8ccd2';
-  g.fillRect(-0.25, 1.79, 0.012, 0.05);
-  // shoulder boards with a bevel
+  soft(g, 6, 'rgba(0,0,0,0.6)', 2, 3, () => {
+    g.fillStyle = '#c8ccd2';
+    g.fillRect(-0.25, 1.79, 0.012, 0.05);
+  });
+  // shoulder boards with a bevel and a drop shadow
   for (const sd of [-1, 1]) {
     const x = sd > 0 ? 0.26 : -0.4;
-    g.fillStyle = gold;
-    g.fillRect(x, 1.96, 0.14, 0.07);
-    g.fillStyle = 'rgba(255,255,255,0.35)';
+    soft(g, BLUR * 0.8, 'rgba(0,0,0,0.5)', 3, 5, () => {
+      g.fillStyle = gold;
+      g.fillRect(x, 1.96, 0.14, 0.07);
+    });
+    g.fillStyle = 'rgba(255,255,255,0.4)';
     g.fillRect(x, 2.0, 0.14, 0.03);
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    g.fillRect(x, 1.96, 0.14, 0.012);
     g.lineWidth = 0.012;
     g.strokeStyle = INK;
     g.strokeRect(x, 1.96, 0.14, 0.07);
   }
-  // belt with a buckle that stands out
-  g.fillStyle = INK;
-  g.fillRect(-0.42, 1.24, 0.84, 0.07);
-  g.fillStyle = 'rgba(255,255,255,0.15)';
-  g.fillRect(-0.42, 1.3, 0.84, 0.01);
-  g.fillStyle = gold;
+  // belt with a buckle that stands out, and the belt's shadow on the cloth
+  soft(g, BLUR, 'rgba(0,0,0,0.6)', 0, 7, () => {
+    g.fillStyle = INK;
+    g.fillRect(-0.42, 1.24, 0.84, 0.07);
+  });
+  g.fillStyle = 'rgba(255,255,255,0.12)';
+  g.fillRect(-0.42, 1.3, 0.84, 0.012);
+  soft(g, BLUR * 0.8, 'rgba(0,0,0,0.5)', 4, 6, () => {
+    g.fillStyle = gold;
+    g.fillRect(-0.06, 1.23, 0.12, 0.09);
+  });
+  const bg = g.createLinearGradient(-0.06, 1.23, 0.06, 1.32);
+  bg.addColorStop(0, 'rgba(255,255,255,0.5)');
+  bg.addColorStop(1, 'rgba(0,0,0,0.3)');
+  g.fillStyle = bg;
   g.fillRect(-0.06, 1.23, 0.12, 0.09);
-  g.fillStyle = 'rgba(255,255,255,0.4)';
-  g.fillRect(-0.06, 1.3, 0.12, 0.012);
   g.lineWidth = 0.01;
   g.strokeStyle = INK;
   g.strokeRect(-0.06, 1.23, 0.12, 0.09);
   // folds from the armpits and the waist
-  fold(g, [[-0.34, 1.85], [-0.28, 1.6], [-0.32, 1.36]], 0.024);
-  fold(g, [[0.34, 1.85], [0.3, 1.6], [0.33, 1.36]], 0.024);
-  fold(g, [[-0.12, 1.5], [-0.1, 1.36], [-0.14, 1.27]], 0.016);
+  fold(g, [[-0.34, 1.85], [-0.28, 1.6], [-0.32, 1.36]], 0.028);
+  fold(g, [[0.34, 1.85], [0.3, 1.6], [0.33, 1.36]], 0.028);
+  fold(g, [[-0.12, 1.5], [-0.1, 1.36], [-0.14, 1.27]], 0.018);
   torsoShade(g);
 };
 
 const drawVest = (g: CanvasRenderingContext2D, look: StickLook) => {
-  // shirt under the vest
-  g.beginPath();
-  g.moveTo(-0.14, 2.1);
-  g.lineTo(0, 1.96);
-  g.lineTo(0.14, 2.1);
-  g.closePath();
-  g.fillStyle = '#f4f1ea';
-  g.fill();
+  // shirt under the vest, with its collar casting onto the chest
+  soft(g, BLUR * 0.7, 'rgba(0,0,0,0.5)', 3, 4, () => {
+    g.beginPath();
+    g.moveTo(-0.14, 2.1);
+    g.lineTo(0, 1.96);
+    g.lineTo(0.14, 2.1);
+    g.closePath();
+    g.fillStyle = '#e9e5dc';
+    g.fill();
+  });
   g.lineWidth = 0.012;
   g.strokeStyle = INK;
   g.stroke();
-  // mesh fabric dots
-  g.fillStyle = 'rgba(255,255,255,0.1)';
-  for (let x = -0.4; x < 0.42; x += 0.03) for (let y = 1.25; y < 1.95; y += 0.03) g.fillRect(x, y, 0.006, 0.006);
-  // reflective bands with diagonal hatch and a gloss line
+  // mesh fabric: small holes with a dark rim
+  for (let x = -0.4; x < 0.42; x += 0.03) {
+    for (let y = 1.25; y < 1.95; y += 0.03) {
+      g.fillStyle = 'rgba(0,0,0,0.22)';
+      g.fillRect(x, y, 0.008, 0.008);
+      g.fillStyle = 'rgba(255,255,255,0.12)';
+      g.fillRect(x + 0.008, y + 0.008, 0.006, 0.006);
+    }
+  }
+  // reflective bands: a sheen gradient, diagonal hatch, a gloss line; they cast onto the vest
   for (const y of [1.5, 1.6]) {
-    g.fillStyle = look.accent;
+    soft(g, BLUR * 0.7, 'rgba(0,0,0,0.45)', 0, 5, () => {
+      g.fillStyle = look.accent;
+      g.fillRect(-0.5, y, 1, 0.05);
+    });
+    const rg = g.createLinearGradient(0, y, 0, y + 0.05);
+    rg.addColorStop(0, 'rgba(255,255,255,0.5)');
+    rg.addColorStop(0.5, 'rgba(255,255,255,0)');
+    rg.addColorStop(1, 'rgba(0,0,0,0.35)');
+    g.fillStyle = rg;
     g.fillRect(-0.5, y, 1, 0.05);
-    g.fillStyle = 'rgba(255,255,255,0.5)';
-    g.fillRect(-0.5, y + 0.038, 1, 0.008);
-    g.strokeStyle = 'rgba(60,60,60,0.45)';
+    g.strokeStyle = 'rgba(60,60,60,0.5)';
     g.lineWidth = 0.008;
     g.beginPath();
     for (let x = -0.5; x < 0.5; x += 0.035) {
@@ -551,60 +670,82 @@ const drawVest = (g: CanvasRenderingContext2D, look: StickLook) => {
     }
     g.stroke();
   }
-  // zip: teeth on both sides, slider and pull tab
-  g.lineWidth = 0.012;
-  g.strokeStyle = '#b8b3a4';
+  // zip: raised teeth, slider with a shadow, pull tab hanging from it
+  g.lineWidth = 0.014;
+  g.strokeStyle = 'rgba(0,0,0,0.55)';
   g.beginPath();
   for (let y = 1.22; y < 2.0; y += 0.022) {
-    g.moveTo(-0.012, y);
+    g.moveTo(-0.014, y);
     g.lineTo(-0.004, y);
     g.moveTo(0.004, y + 0.011);
-    g.lineTo(0.012, y + 0.011);
+    g.lineTo(0.014, y + 0.011);
   }
   g.stroke();
-  g.fillStyle = '#d9d4c4';
-  g.fillRect(-0.02, 1.98, 0.04, 0.04);
+  g.lineWidth = 0.01;
+  g.strokeStyle = '#d4cfbf';
+  g.beginPath();
+  for (let y = 1.22; y < 2.0; y += 0.022) {
+    g.moveTo(-0.01, y - 0.004);
+    g.lineTo(-0.002, y - 0.004);
+    g.moveTo(0.006, y + 0.007);
+    g.lineTo(0.014, y + 0.007);
+  }
+  g.stroke();
+  soft(g, BLUR * 0.8, 'rgba(0,0,0,0.6)', 4, 6, () => {
+    g.fillStyle = '#d9d4c4';
+    g.fillRect(-0.025, 1.97, 0.05, 0.045);
+  });
   g.lineWidth = 0.01;
   g.strokeStyle = INK;
-  g.strokeRect(-0.02, 1.98, 0.04, 0.04);
-  // pull tab hanging from the slider
-  g.beginPath();
-  g.moveTo(0, 1.98);
-  g.lineTo(0.03, 1.9);
-  g.lineTo(0.05, 1.92);
-  g.lineTo(0.02, 2.0);
-  g.closePath();
-  g.fillStyle = shadeHex(look.knit, -0.1);
-  g.fill();
+  g.strokeRect(-0.025, 1.97, 0.05, 0.045);
+  soft(g, BLUR * 0.6, 'rgba(0,0,0,0.5)', 3, 4, () => {
+    g.beginPath();
+    g.moveTo(0, 1.97);
+    g.lineTo(0.03, 1.89);
+    g.lineTo(0.052, 1.91);
+    g.lineTo(0.022, 2.0);
+    g.closePath();
+    g.fillStyle = shadeHex(look.knit, -0.1);
+    g.fill();
+  });
   g.stroke();
-  // chest pockets, cut into the cloth, with stitching
+  // chest pockets, cut into the cloth, with stitching and a pen
   for (const sd of [-1, 1]) {
     const px = sd > 0 ? 0.1 : -0.28;
     pocket(g, px, 1.78, 0.18, 0.15, look.knit, true);
-    seam(g, [[px + 0.012, 1.8], [px + 0.012, 1.91]], 'rgba(255,240,200,0.5)');
-    g.beginPath();
-    g.moveTo(px + 0.05, 1.93);
-    g.lineTo(px + 0.05, 1.99);
-    g.lineWidth = 0.014;
-    g.strokeStyle = '#2a4aa0';
-    g.stroke();
+    seam(g, [[px + 0.012, 1.8], [px + 0.012, 1.91]], 'rgba(255,240,200,0.55)');
+    seam(g, [[px + 0.168, 1.8], [px + 0.168, 1.91]], 'rgba(255,240,200,0.55)');
+    soft(g, 6, 'rgba(0,0,0,0.5)', 2, 3, () => {
+      g.beginPath();
+      g.moveTo(px + 0.05, 1.93);
+      g.lineTo(px + 0.05, 1.99);
+      g.lineWidth = 0.016;
+      g.strokeStyle = '#2a4aa0';
+      g.stroke();
+    });
   }
-  // straps over the shoulders
+  // shoulder straps, each with a seam and a shadow below
   for (const sd of [-1, 1]) {
-    g.fillStyle = shadeHex(look.knit, -0.15);
-    g.fillRect(sd > 0 ? 0.14 : -0.2, 2.0, 0.07, 0.12);
+    const x = sd > 0 ? 0.14 : -0.2;
+    soft(g, BLUR * 0.6, 'rgba(0,0,0,0.5)', 2, 4, () => {
+      g.fillStyle = shadeHex(look.knit, -0.15);
+      g.fillRect(x, 2.0, 0.07, 0.12);
+    });
     g.lineWidth = 0.01;
     g.strokeStyle = INK;
-    g.strokeRect(sd > 0 ? 0.14 : -0.2, 2.0, 0.07, 0.12);
+    g.strokeRect(x, 2.0, 0.07, 0.12);
+    seam(g, [[x + 0.035, 2.01], [x + 0.035, 2.11]], 'rgba(255,255,255,0.35)');
   }
-  // cargo pocket on the left hip, tool loop on the right hip
+  // cargo pocket on the left hip with a flap, tool loop on the right hip
   pocket(g, -0.4, 1.3, 0.2, 0.22, look.knit, true);
-  g.beginPath();
-  g.arc(0.34, 1.3, 0.035, 0, Math.PI * 2);
-  g.lineWidth = 0.014;
-  g.strokeStyle = INK;
-  g.stroke();
-  fold(g, [[0.18, 1.8], [0.14, 1.55], [0.2, 1.32]], 0.02);
+  soft(g, BLUR * 0.6, 'rgba(0,0,0,0.6)', 3, 4, () => {
+    g.beginPath();
+    g.arc(0.34, 1.3, 0.035, 0, Math.PI * 2);
+    g.lineWidth = 0.016;
+    g.strokeStyle = INK;
+    g.stroke();
+  });
+  fold(g, [[0.18, 1.8], [0.14, 1.55], [0.2, 1.32]], 0.024);
   torsoShade(g);
 };
 
