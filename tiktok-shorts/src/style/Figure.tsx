@@ -1,4 +1,5 @@
-import React from 'react';
+import React, {useMemo} from 'react';
+import {CanvasTexture} from 'three';
 import {faceTex, Expr} from './face';
 import {Inked, Limb, Torso, Head} from "./parts";
 
@@ -22,6 +23,43 @@ export type Look = {
   epaulettes?: boolean; // shoulder boards
   lapels?: boolean; // coat lapels
   chain?: boolean; // hanging chain across the chest
+};
+
+// Painted fabric: base colour with brush strokes, lighter and darker, and soft vertical folds.
+const fabricTex = (base: string) => {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = base;
+  g.fillRect(0, 0, 256, 256);
+  let seed = 11;
+  const r = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  for (let i = 0; i < 1100; i++) {
+    const x = r() * 256;
+    const y = r() * 256;
+    const len = 10 + r() * 26;
+    const ang = (r() - 0.5) * 0.6 + Math.PI / 2;
+    g.strokeStyle = r() > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.06)';
+    g.lineWidth = 1 + r() * 2;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    g.stroke();
+  }
+  for (let i = 0; i < 7; i++) {
+    const x = (i + 0.5) * (256 / 7) + (r() - 0.5) * 10;
+    const grd = g.createLinearGradient(x - 14, 0, x + 14, 0);
+    grd.addColorStop(0, 'rgba(0,0,0,0)');
+    grd.addColorStop(0.5, 'rgba(0,0,0,0.12)');
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd;
+    g.fillRect(x - 14, 0, 28, 256);
+  }
+  return new CanvasTexture(c);
 };
 
 // 2D two-bone IK in (z, y): hip -> ankle/wrist with lengths a, b. Knee/elbow bends forward.
@@ -49,6 +87,7 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
   const bob = walk === undefined ? 0 : Math.abs(Math.cos(walk * Math.PI * 2)) * 0.035;
   const hipY = HIP_Y + bob;
   const tex = faceTex(expr ?? look.expr ?? 'neutral');
+  const coatMap = useMemo(() => fabricTex(look.coat), [look.coat]);
   const dark = look.dark ?? '#2a1d18';
   const skin = '#f5f2ea';
 
@@ -74,7 +113,7 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
       {/* legs */}
       {legs.map(({side, knee, ankle}) => (
         <group key={'leg' + side}>
-          <Limb a={[side * 0.14, hipY, 0]} b={[side * 0.14, knee[1], knee[0]]} r={0.07} color={look.trousers} ink={1.35} />
+          <Limb a={[side * 0.14, hipY, 0]} b={[side * 0.14, knee[1], knee[0]]} r={0.07} color={look.trousers} ink={1.45} />
           <Limb a={[side * 0.14, knee[1], knee[0]]} b={[side * 0.14, ankle[1], ankle[0]]} r={0.065} color={look.trousers} />
           {/* shoe */}
           <Inked
@@ -89,7 +128,7 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
 
       {/* coat and belt */}
       <group position={[0, TORSO_Y, 0]} rotation={[look.pose === 'lean' ? 0.09 : 0, 0, 0]}>
-        <Torso color={look.coat} dark={look.dark ?? '#2a1d18'} />
+        <Torso color="#ffffff" dark={look.dark ?? '#2a1d18'} map={coatMap} />
         {look.lapels && [-1, 1].map((side) => (
           <Inked key={'lap' + side} geo={<boxGeometry args={[0.08, 0.36, 0.03]} />} color="#f2ead9" pos={[side * 0.13, 0.22, 0.25]} rot={[0, 0, side * -0.3]} ink={1.05} />
         ))}
@@ -116,8 +155,8 @@ export const Figure = ({look, x = 0, z = 0, ry = 0, s = 1, walk, expr}: {
         const wr: [number, number, number] = [side * 0.42, wrist[1], wrist[0]];
         return (
           <group key={'arm' + side}>
-            <Limb a={sh} b={el} r={0.055} color={look.coat} ink={1.35} />
-            <Limb a={el} b={wr} r={0.05} color={look.coat} ink={1.35} />
+            <Limb a={sh} b={el} r={0.055} color={look.coat} ink={1.45} />
+            <Limb a={el} b={wr} r={0.05} color={look.coat} ink={1.45} />
             <Inked geo={<sphereGeometry args={[0.095, 14, 12]} />} color="#ffffff" pos={[wr[0], wr[1], wr[2]]} ink={1.25} />
           </group>
         );

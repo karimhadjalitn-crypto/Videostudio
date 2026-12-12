@@ -47,11 +47,11 @@ const torsoProfile = [
   new Vector2(0.0, -0.66), new Vector2(0.36, -0.62), new Vector2(0.27, -0.25), new Vector2(0.24, 0.05),
   new Vector2(0.26, 0.34), new Vector2(0.23, 0.46), new Vector2(0.0, 0.5),
 ];
-export const Torso = ({color, dark}: {color: string; dark: string}) => {
+export const Torso = ({color, dark, map}: {color: string; dark: string; map?: CanvasTexture}) => {
   const geo = useMemo(() => new LatheGeometry(torsoProfile, 24), []);
   return (
     <group>
-      <Inked geo={<primitive object={geo} attach="geometry" />} color={color} scale={[1, 1, 0.8]} ink={1.1} />
+      <Inked geo={<primitive object={geo} attach="geometry" />} color={color} map={map} scale={[1, 1, 0.8]} ink={1.12} />
       {/* collar and lapels */}
       <Inked geo={<cylinderGeometry args={[0.15, 0.19, 0.12, 16]} />} color="#f2ead9" pos={[0, 0.56, 0.02]} ink={1.08} />
       <Inked geo={<boxGeometry args={[0.03, 0.42, 0.04]} />} color={dark} pos={[0, 0.18, 0.2]} ink={0} />
@@ -73,7 +73,7 @@ export const Head = ({tex, tilt = 0, hair = '#1f1a22', hat = 'none', hatColor = 
   tex: CanvasTexture; tilt?: number; hair?: string; hat?: 'none' | 'fedora' | 'cap' | 'helmet'; hatColor?: string;
 }) => (
   <group rotation={[0, 0, tilt]}>
-    <Inked geo={<sphereGeometry args={[0.5, 32, 24]} />} color="#f5f2ea" ink={1.09} />
+    <Inked geo={<sphereGeometry args={[0.5, 32, 24]} />} color="#f5f2ea" ink={1.12} />
     {/* drawn face wraps the front of the head as a cap on the sphere surface */}
     <mesh>
       <sphereGeometry args={[0.503, 40, 28, Math.PI / 2 - 0.95, 1.9, 0.4, 2.2]} />
