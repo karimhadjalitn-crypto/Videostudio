@@ -203,6 +203,12 @@ button.lr:active { background: var(--fill); }
 .kpi { background: var(--surface-2); border-radius: 10px; padding: 10px; }
 .kpi .n { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .kpi .l { font-size: 12px; color: var(--muted); line-height: 1.25; }
+.kpis.kpis-4 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.today-lines { display: flex; flex-direction: column; gap: 2px; }
+.tl { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; }
+.tl span { color: var(--muted); }
+.tl b { font-variant-numeric: tabular-nums; }
+.ahead-row { padding: 0; }
 
 /* ---------- Lernrunde / Quran-Karte ---------- */
 .session-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 44px; margin-bottom: 6px; }
@@ -231,6 +237,28 @@ button.lr:active { background: var(--fill); }
 .vfc-ar { font-size: 30px; line-height: 1.8; }
 /* Plural bei Nomen aus der eigenen Liste: eine Zelle in der Breite der Verbformen */
 .qc-forms.qc-pl { grid-template-columns: minmax(0,1fr); }
+/* Richtung der Frage bzw. „Neues Wort“ oben auf der Karte */
+.qc-dir { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 28px);
+  font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--accent); background: var(--accent-100);
+  border-radius: 10px; padding: 3px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qc-dir.study { color: var(--success); background: var(--success-100); }
+.qcard { padding-top: 46px; }
+.qc-sheet { padding-top: 22px; }
+.qc-ar.small, .qcard.flipped .qc-ar.small { font-size: 40px; }
+.qc-ask { display: flex; flex-direction: column; gap: 6px; align-items: center; font-size: 15px; color: var(--muted); }
+.qc-tap { font-size: 13px; color: var(--muted-2); }
+/* Vergangenheit und Gegenwart: beide werden abgefragt */
+.qc-vforms { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; width: 100%; }
+.qc-vforms .vfc small { font-size: 12px; font-weight: 600; color: var(--accent); }
+.qc-vforms .vfc-ar { font-size: 36px; line-height: 1.7; overflow-wrap: anywhere; }
+.qc-vforms.big .vfc-ar { font-size: 44px; }
+.vfc-none { font-size: 14px; color: var(--muted); padding: 18px 0; }
+.vfc-wide { grid-column: 1 / -1; }
+/* nur zur Info (Masdar, Plural) */
+.qc-info { display: flex; flex-direction: column; align-items: center; gap: 0; width: 100%;
+  border-top: .5px solid var(--border); padding-top: 10px; }
+.qc-info small { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.qc-info-ar { font-size: 26px; line-height: 1.8; color: var(--muted); }
 .answer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .answer-row > .btn:only-child { grid-column: 1 / -1; }
 .answer.no { background: var(--danger-100); color: var(--danger); }
@@ -253,6 +281,7 @@ input[type=search].searchfield { background: var(--fill); border: 0; border-radi
 .words-list .lr + .lr::before { left: 38px; }
 .wr-dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted-2); flex: none; }
 .wr-dot.ok { background: var(--success); border-color: var(--success); }
+.wr-dot.wip { background: var(--gold); border-color: var(--gold); }
 .wr-ar { font-size: 28px; line-height: 1.9; flex: none; max-width: 55%; text-align: right; }
 
 /* ---------- Grammatik ---------- */
@@ -539,7 +568,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
   #main[data-view="settings"] .view { max-width: 640px; margin-inline: auto; }
   #main[data-view="heute"] .view { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 18px; align-items: start; }
   #main[data-view="heute"] .view > .large-title { grid-column: 1 / -1; }
-  #main[data-view="heute"] .view > .hero { grid-row: span 2; }
+  #main[data-view="heute"] .view > .hero { grid-row: span 3; }
   .qcard { min-height: 420px; }
   .qc-ar { font-size: 76px; }
   .qc-front-de { font-size: 36px; }
