@@ -120,45 +120,87 @@ window.AR = window.AR || {};
   }
 
   /* ---------- Quran-Vokabelkarte ----------
-     Vorderseite: die deutsche Bedeutung. Rückseite: das arabische Wort und
-     bei Verben Vergangenheit, Präsens und Masdar. Mehr steht bewusst nicht
-     drauf. opts.showDe zeigt die Bedeutung zusätzlich klein unter dem
-     arabischen Wort (für das Wortblatt, das nur die Rückseite zeigt). */
+     opts.dir   "ar" = Arabisch → Deutsch, "de" = Deutsch → Arabisch
+     opts.study Lernkarte für ein neues Wort (alles auf einmal, kein Umdrehen)
+     opts.sheet Wortblatt aus der Wortliste (alles auf einmal)
+     Bei Verben werden Vergangenheit und Gegenwart zusammen abgefragt und
+     sind beschriftet; der Masdar steht nur zur Info auf der Rückseite,
+     ebenso der Plural bei Nomen. */
   function qcard(w, flipped, onFlip, opts) {
     opts = opts || {};
-    var card = el("div", { class: "qcard" + (flipped ? " flipped" : ""), role: "button",
-      tabindex: "0", "aria-label": flipped ? "Karte" : "Karte umdrehen" });
+    var full = opts.study || opts.sheet;
+    var dir = opts.dir === "de" ? "de" : "ar";
+    var vf = AR.qplan.verbForms(w);
+    var card = el("div", { class: "qcard" + (flipped || full ? " flipped" : "") + (opts.sheet ? " qc-sheet" : ""),
+      role: onFlip && !flipped ? "button" : null, tabindex: onFlip && !flipped ? "0" : null,
+      "aria-label": onFlip && !flipped ? "Karte umdrehen" : null });
     if (onFlip) card.addEventListener("click", function () { if (!flipped) onFlip(); });
-    if (!flipped) {
-      card.appendChild(el("div", { class: "qc-front-de", text: w.de }));
-      card.appendChild(el("div", { class: "qc-hint", text: "Tippen zum Umdrehen" }));
+
+    if (opts.study) card.appendChild(el("div", { class: "qc-dir study", text: "Neues Wort – einprägen" }));
+    else if (!opts.sheet) card.appendChild(el("div", { class: "qc-dir", text: AR.qplan.DIR_LABEL[dir] }));
+
+    function arabic(big) {
+      return vf ? verbForms(w, big) : ar(w.ar, big ? "qc-ar" : "qc-ar small");
+    }
+    function german(big) { return el("div", { class: big ? "qc-front-de" : "qc-de", text: w.de }); }
+
+    if (full) {
+      card.appendChild(arabic(true));
+      card.appendChild(german(false));
+      append(card, info(w, vf));
       return card;
     }
-    card.appendChild(ar(w.ar, "qc-ar"));
-    if (opts.showDe) card.appendChild(el("div", { class: "qc-de", text: w.de }));
-    if (w.type === "verb") card.appendChild(verbForms(w));
-    else if (w.plural) card.appendChild(el("div", { class: "qc-forms qc-pl" }, [
-      el("div", { class: "vfc" }, [ el("small", { text: "Plural" }), ar(w.plural, "vfc-ar") ])
-    ]));
+    if (dir === "ar") {
+      card.appendChild(arabic(true));
+      if (!flipped) { card.appendChild(hint(vf ? "Was bedeuten die Formen?" : "Was bedeutet das Wort?")); return card; }
+      card.appendChild(german(false));
+    } else {
+      card.appendChild(german(true));
+      if (!flipped) {
+        card.appendChild(hint(vf ? "Verb: Vergangenheit und Gegenwart nennen" : "Wie heißt das auf Arabisch?"));
+        return card;
+      }
+      card.appendChild(arabic(true));
+    }
+    append(card, info(w, vf));
     return card;
   }
-  function verbForms(w) {
+  function hint(t) {
+    return el("div", { class: "qc-ask" }, [ el("div", { text: t }), el("div", { class: "qc-tap", text: "Tippen zum Umdrehen" }) ]);
+  }
+  /* Nur zur Info, wird nicht abgefragt: Masdar bzw. Plural */
+  function info(w, vf) {
+    if (vf && vf.masdar) return el("div", { class: "qc-info" }, [ el("small", { text: "Masdar (nur zur Info)" }), ar(vf.masdar, "qc-info-ar") ]);
+    if (!vf && w.plural) return el("div", { class: "qc-info" }, [ el("small", { text: "Plural (nur zur Info)" }), ar(w.plural, "qc-info-ar") ]);
+    return null;
+  }
+  /* Vergangenheit und Gegenwart, beschriftet */
+  function verbForms(w, big) {
+    var f = AR.qplan.verbForms(w) || { past: w.past || w.ar, present: w.present };
     function cell(label, txt) {
-      return el("div", { class: "vfc" }, [ el("small", { text: label }), ar(txt || "—", "vfc-ar") ]);
+      return el("div", { class: "vfc" }, [ el("small", { text: label }),
+        txt ? ar(txt, "vfc-ar") : el("span", { class: "vfc-none", text: "nicht gebräuchlich" }) ]);
     }
-    return el("div", { class: "qc-forms" }, [
-      cell("Vergangenheit", w.past), cell("Präsens", w.present), cell("Masdar", w.masdar)
+    // Steht das Verb mit Präposition in der Liste (آمَنَ بِـ), bleibt die Wendung sichtbar
+    var phrase = w.ar && w.ar !== f.past && w.ar !== f.present
+      ? el("div", { class: "vfc vfc-wide" }, [ el("small", { text: "Wendung" }), ar(w.ar, "vfc-ar") ]) : null;
+    return el("div", { class: "qc-vforms" + (big ? " big" : "") }, [
+      phrase, cell("Vergangenheit", f.past), cell("Gegenwart", f.present)
     ]);
   }
 
   /* Detailblatt zu einem Quranwort (aus der Wortliste) */
   function wordSheet(w) {
-    var qp = AR.qplan, learned = qp.isLearned(w.id);
+    var qp = AR.qplan, st = qp.status(w.id), c = qp.card(w.id);
+    var stText = st === "known" ? "✓ gekonnt"
+      : st === "learning" ? "In Arbeit · richtig: Arabisch → Deutsch " + (c.ar || 0) + "×, Deutsch → Arabisch " + (c.de || 0) + "×"
+      : "Noch neu";
     AR.app.sheet(null, el("div", { class: "stack" }, [
-      qcard(w, true, null, { showDe: true }),
-      el("div", { class: "muted small center", text: (learned ? "✓ gelernt · " : "") +
+      qcard(w, true, null, { sheet: true }),
+      el("div", { class: "muted small center", text: stText }),
+      el("div", { class: "muted small center", text:
         (w.list ? "Meine Liste · Gruppe " + w.group : w.count + "× im Quran · Rang " + w.rank) +
-        " · " + qp.catName(w) })
+        " · " + qp.catName(w) + " · Nr. " + (qp.seqPos(w.id) + 1) + " in der Lernreihenfolge" })
     ]));
   }
 

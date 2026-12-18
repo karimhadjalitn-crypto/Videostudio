@@ -12,8 +12,8 @@ window.AR = window.AR || {};
     direction: "mix",      // de2ar | ar2de | mix
     showSpoken: true,      // Sprechform anzeigen
     showHarakat: true,     // Vokalzeichen anzeigen
-    dailyNew: 10,          // Quran: neue Wörter pro Tag
-    qStart: "2026-10-31",  // Quran: erster Lerntag
+    dailyNew: 5,           // Quran: neue Wörter pro Tag
+    qStart: "",            // Quran: erster Lerntag (leer = ab heute)
     sessionSize: 20,
     goal: 100,             // Lernziel: so viele Wörter sollen „gekonnt" werden
     pace: "normal",        // Tagesgröße: kurz | normal | viel
@@ -29,70 +29,63 @@ window.AR = window.AR || {};
     settings: Object.assign({}, DEFAULT_SETTINGS),
     stats: { studyDates: {}, totalReviews: 0 },
     /* Quran-Wortschatz: eigener Fortschritt, getrennt vom Alltagsteil */
-    q: { days: {}, learned: {}, grammar: {}, answered: {} }
+    q: freshQ()
   };
-  /* q.answered: Tag -> Kennungen, die an diesem Tag in der Tagesrunde
-     gewusst wurden. Getrennt von „gelernt“, weil ein Wort der eigenen Liste
-     an seinem Tag drankommt, auch wenn es über den Partner schon gelernt ist. */
-  function freshQ() { return { days: {}, learned: {}, grammar: {}, answered: {} }; }
+  /* Quran-Teil (Aufbau siehe qplan.js):
+     q.cards[id]  Stand je Karte – jede Kennung für sich, keine Verknüpfung
+                  zwischen eigener Liste und Häufigkeitsteil
+     q.plan[Tag]  die neuen Wörter des Tagesplans
+     q.rep[Tag]   die Wiederholungswörter des Tages (fest für den Tag)
+     q.ahead[Tag] an diesem Tag vorgearbeitete Wörter
+     q.fin[Tag]   Tagesrunde an diesem Tag fertig (für „Tage in Folge“)
+     q.grammar    Grammatik-Lektionen
+     q.resetV9    Neustart der Lernlogik (Version 9) ist erledigt */
+  function freshQ() { return { cards: {}, plan: {}, rep: {}, ahead: {}, fin: {}, grammar: {} }; }
 
-  /* Einmalig für Stände von vor q.answered: Was in einem Tagesplan stand und
-     gelernt ist, gilt als an dem Tag beantwortet, an dem es gelernt wurde
-     (spätestens am Plantag: dieser Tag; sonst der Lerntag). So bleiben die
-     Serie und die schon durchgenommenen Listenwörter wie bisher. */
-  function backfillAnswered() {
-    var q = state.q, A = {};
-    function add(k, id) {
-      A[k] = A[k] || [];
-      if (A[k].indexOf(id) < 0) A[k].push(id);
-    }
-    Object.keys(q.days || {}).sort().forEach(function (k) {
-      (Array.isArray(q.days[k]) ? q.days[k] : []).forEach(function (id) {
-        var l = q.learned[canon(id)] || q.learned[id];
-        if (!l) return;
-        if (typeof l !== "string" || l <= k) add(k, id);
-        else add(l, id);
-      });
-    });
-    q.answered = A;
-  }
-  /* q.ansFrom: erster Tag mit q.answered. Tage davor stammen aus der
-     früheren Fassung, die schon gelernte Listenwörter übersprungen hat;
-     diese werden nicht nachgeholt (siehe qplan.todayIds). */
-  function markAnsFrom() {
-    if (typeof state.q.ansFrom === "string" && state.q.ansFrom) return false;
+  function todayStr() {
     var now = new Date(), p = function (n) { return n < 10 ? "0" + n : "" + n; };
-    state.q.ansFrom = now.getFullYear() + "-" + p(now.getMonth() + 1) + "-" + p(now.getDate());
+    return now.getFullYear() + "-" + p(now.getMonth() + 1) + "-" + p(now.getDate());
+  }
+
+  /* ---------- Neustart der Quran-Wörter (einmalig, Version 9) ----------
+     Neue Lernlogik: jede Karte für sich, beide Richtungen, 3× richtig.
+     Der alte Stand passt dazu nicht und wird auf Wunsch auf null gesetzt.
+     Vorher wird der komplette gespeicherte Stand unverändert unter
+     BACKUP_KEY abgelegt, damit physisch nichts verloren geht. Klappt die
+     Sicherung nicht, wird in diesem Lauf nichts gelöscht (nächster Start
+     versucht es wieder). Grammatik, Alltagsteil und Darstellung bleiben. */
+  var BACKUP_KEY = "arabisch_lernen_v1_backup_v8";
+  function resetV9(raw) {
+    try {
+      if (localStorage.getItem(BACKUP_KEY) == null) localStorage.setItem(BACKUP_KEY, raw);
+      if (localStorage.getItem(BACKUP_KEY) == null) throw new Error("Sicherung fehlt");
+    } catch (e) {
+      console.warn("Sicherung des alten Stands fehlgeschlagen – Neustart verschoben:", e);
+      return false;
+    }
+    var old = state.q || {}, nq = freshQ();
+    if (old.grammar && typeof old.grammar === "object") nq.grammar = old.grammar;
+    // Schon im neuen Format Gelerntes (falls ein früherer Versuch an der
+    // Sicherung scheiterte) bleibt stehen; der alte Stand hatte diese Felder nicht.
+    ["cards", "plan", "rep", "ahead", "fin"].forEach(function (k) {
+      if (old[k] && typeof old[k] === "object" && !Array.isArray(old[k])) nq[k] = old[k];
+    });
+    state.q = nq;
+    for (var id in state.srs) if (isQuranId(id)) delete state.srs[id];
+    state.settings.dailyNew = 5;
+    state.settings.qStart = todayStr();
+    state.q.resetV9 = true;
+    saveNow();
     return true;
   }
-  function hasAnswered(dq) {
-    return !!(dq && dq.answered && typeof dq.answered === "object" && !Array.isArray(dq.answered));
-  }
-
-  /* ---------- Ein Wort, ein Fortschritt ----------
-     Viele Wörter der eigenen Liste (ql…) stehen auch im Häufigkeitswortschatz
-     (qv…). Die Liste nennt den Partner im Feld „qv“. Für ein solches Paar
-     gibt es nur einen Fortschritt: gespeichert wird unter der qv-Kennung,
-     egal von welcher Seite aus gelernt wird. Alles andere bleibt bei sich. */
-  var CANON = {};
-  ((window.QLIST && window.QLIST.words) || []).forEach(function (w) {
-    if (w.qv) CANON[w.id] = w.qv;
-  });
-  function canon(id) { return CANON[id] || id; }
-
-  /* Fortschritt, der früher unter der Listenkennung gespeichert wurde, auf
-     den gemeinsamen Eintrag übertragen. Die alten Einträge bleiben stehen.
-     Läuft bei jedem Laden; ändert nur etwas, wenn es Neues zu übertragen gibt. */
-  function linkMerge() {
-    var changed = false, L = state.q.learned;
-    for (var ql in CANON) {
-      var qv = CANON[ql];
-      var a = L[ql], b = L[qv];
-      if (a && (!b || (typeof a === "string" && typeof b === "string" && a < b))) { L[qv] = a; changed = true; }
-      var sa = state.srs[ql], sb = state.srs[qv];
-      if (sa && (!sb || (sa.last || 0) > (sb.last || 0))) { state.srs[qv] = Object.assign({}, sa); changed = true; }
-    }
-    return changed;
+  /* Fehlende Teile ergänzen (ältere oder unvollständige Stände) */
+  function normQ(q) {
+    var f = freshQ();
+    q = (q && typeof q === "object") ? q : {};
+    Object.keys(f).forEach(function (k) {
+      if (!q[k] || typeof q[k] !== "object" || Array.isArray(q[k])) q[k] = f[k];
+    });
+    return q;
   }
 
   /* ---------- Laden / Speichern ---------- */
@@ -107,26 +100,19 @@ window.AR = window.AR || {};
         state.issues = d.issues || [];
         state.settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
         state.stats = Object.assign({ studyDates: {}, totalReviews: 0 }, d.stats || {});
-        state.q = Object.assign(freshQ(), d.q || {});
+        state.q = d.q && typeof d.q === "object" ? d.q : {};
+        if (!state.q.resetV9) resetV9(raw);
+        state.q = normQ(state.q);
+      } else {
+        // Neuinstallation: gleich mit der neuen Lernlogik, Start heute
+        state.q = freshQ();
+        state.q.resetV9 = true;
+        state.settings.qStart = todayStr();
+        save();
       }
       // Stimme gibt es nicht mehr – alte Einstellungen nicht mitschleppen
       delete state.settings.audio; delete state.settings.voiceURI;
-      // Umstellung auf die eigene Liste (einmalig): 10 Wörter am Tag, und der
-      // heutige Plan wird neu gebildet, damit er mit der Liste beginnt.
-      // Gelerntes und Wiederholungen bleiben erhalten.
-      if (raw && !state.q.listV1) {
-        state.settings.dailyNew = 10;
-        var now = new Date(), p = function (n) { return n < 10 ? "0" + n : "" + n; };
-        delete state.q.days[now.getFullYear() + "-" + p(now.getMonth() + 1) + "-" + p(now.getDate())];
-        state.q.listV1 = true;
-        save();
-      }
-      state.q.listV1 = true;
-      if (linkMerge()) save();
-      if (raw && !hasAnswered(d.q)) { backfillAnswered(); save(); }
-      if (!hasAnswered(state.q)) state.q.answered = {};
-      if (markAnsFrom()) save();
-    } catch (e) { console.warn("Konnte Fortschritt nicht laden:", e); }
+    } catch (e) { console.warn("Konnte Fortschritt nicht laden:", e); state.q = normQ(state.q); }
     // Altlasten aus der Zeit, als jede angesehene Liste leere Eintraege anlegte
     if (compact()) save();
     flushOnHide();
@@ -207,7 +193,6 @@ window.AR = window.AR || {};
   /* Legt einen Eintrag an. Nur aufrufen, wenn danach wirklich etwas
      gespeichert wird – sonst peek() benutzen. */
   function cardState(id) {
-    id = canon(id);
     var s = state.srs[id];
     if (!s) { s = Object.assign({}, FRISCH); state.srs[id] = s; }
     if (s.hard == null) s.hard = 0;
@@ -219,7 +204,7 @@ window.AR = window.AR || {};
      Eintrag an – über tausend Stück, die dann in jedem Speichervorgang und
      in jeder Sicherungsdatei mitgeschleppt wurden. */
   function peek(id) {
-    return state.srs[canon(id)] || null;
+    return state.srs[id] || null;
   }
   /* Leere Einträge wegräumen (aus der Zeit, als sie noch angelegt wurden) */
   function compact() {
@@ -232,7 +217,7 @@ window.AR = window.AR || {};
   }
   // Ist die Karte "gekonnt"? („Gut" und „Leicht" zählen, „Schwer" noch nicht)
   function status(id) {
-    var s = state.srs[canon(id)];
+    var s = state.srs[id];
     if (!s || s.seen === 0) return "new";
     if (s.box >= KNOWN_BOX) return "known";
     return "learning";
@@ -272,7 +257,7 @@ window.AR = window.AR || {};
   /* Vorschau „wann kommt die Karte wieder?" – für die Knopf-Beschriftung */
   function previewInterval(id, g) {
     if (g === "again") return "gleich wieder";
-    var s = state.srs[canon(id)];
+    var s = state.srs[id];
     var box = nextBox(s ? s.box : 0, g);
     return humanDelay(delayFor(box, g));
   }
@@ -421,10 +406,12 @@ window.AR = window.AR || {};
     state.stats = { studyDates: {}, totalReviews: 0 };
     saveNow();
   }
+  /* Quran-Fortschritt zurücksetzen: alle Wörter und die Grammatik. Der
+     Plan beginnt danach wieder vorne (heute). */
   function resetQuran() {
     for (var id in state.srs) if (isQuranId(id)) delete state.srs[id];
     state.q = freshQ();
-    state.q.listV1 = true;
+    state.q.resetV9 = true;
     saveNow();
   }
   function exportData() {
@@ -432,18 +419,34 @@ window.AR = window.AR || {};
       favorites: state.favorites, settings: state.settings, stats: state.stats,
       issues: state.issues, q: state.q }, null, 2);
   }
+  /* Sicherungsdatei laden. Eine Datei im neuen Format (q.resetV9) ersetzt
+     den Quran-Stand ganz. Eine Datei aus der Zeit davor passt nicht zur
+     neuen Lernlogik: Von ihrem Quran-Teil wird nur die Grammatik
+     übernommen; der Wörter-Fortschritt auf diesem Gerät, „Neue Wörter pro
+     Tag“ und der erste Lerntag bleiben, wie sie sind. Der einmalige
+     Neustart läuft beim Laden einer Datei nie. */
   function importData(json) {
     var d = JSON.parse(json);
-    if (d.srs) state.srs = d.srs;
+    if (!d || typeof d !== "object") throw new Error("Keine Sicherungsdatei");
+    var newFormat = !!(d.q && d.q.resetV9);
+    var keep = { dailyNew: state.settings.dailyNew, qStart: state.settings.qStart };
+    if (d.srs) {
+      var srs = {};
+      // Quran-Einträge im Wiederholungssystem gibt es nicht mehr
+      for (var id in d.srs) if (!isQuranId(id)) srs[id] = d.srs[id];
+      state.srs = srs;
+    }
     if (d.userCards) state.userCards = d.userCards;
     if (d.favorites) state.favorites = d.favorites;
-    if (d.settings) state.settings = Object.assign({}, DEFAULT_SETTINGS, d.settings);
+    if (d.settings) {
+      state.settings = Object.assign({}, DEFAULT_SETTINGS, d.settings);
+      if (!newFormat) { state.settings.dailyNew = keep.dailyNew; state.settings.qStart = keep.qStart; }
+    }
     if (d.stats) state.stats = d.stats;
     if (d.issues) state.issues = d.issues;
-    if (d.q) state.q = Object.assign(freshQ(), d.q);
-    linkMerge();
-    if (d.q && !hasAnswered(d.q)) backfillAnswered();
-    markAnsFrom();
+    if (newFormat) state.q = normQ(d.q);
+    else if (d.q && d.q.grammar && typeof d.q.grammar === "object") state.q.grammar = d.q.grammar;
+    state.q.resetV9 = true;
     saveNow();
     applyTheme();   // ein importiertes Design sofort zeigen, nicht erst nach Neustart
   }
@@ -466,7 +469,7 @@ window.AR = window.AR || {};
     resetProgress: resetProgress, resetQuran: resetQuran,
     exportData: exportData, importData: importData,
     q: function () { return state.q; },
-    peek: peek, compact: compact, canon: canon,
+    peek: peek, compact: compact, isQuranId: isQuranId, BACKUP_KEY: BACKUP_KEY,
     _state: state
   };
 })(window.AR);
