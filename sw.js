@@ -1,5 +1,5 @@
 /* Service Worker – Offline-Cache für die Lern-App */
-var CACHE = "quran-wortschatz-v8";
+var CACHE = "quran-wortschatz-v9";
 var ASSETS = [
   "./",
   "index.html",
@@ -39,7 +39,9 @@ self.addEventListener("install", function (e) {
   e.waitUntil(
     caches.open(CACHE).then(function (c) {
       return Promise.all(ASSETS.map(function (u) {
-        return c.add(u).catch(function () { /* einzelne Datei fehlt -> ignorieren */ });
+        // cache: "reload" – frisch vom Server, nicht aus dem HTTP-Cache des
+        // Browsers, damit nie alte und neue Dateien gemischt werden
+        return c.add(new Request(u, { cache: "reload" })).catch(function () { /* einzelne Datei fehlt -> ignorieren */ });
       }));
     }).then(function () { return self.skipWaiting(); })
   );

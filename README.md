@@ -5,14 +5,49 @@ häufigsten zuerst. Dazu die Grundgrammatik, die man zum Erkennen der Wörter br
 
 ## Quran-Teil (Tabs Heute · Wörter · Grammatik)
 
-- **~1000 Wörter**, nach Häufigkeit im Quran sortiert (Quranic Arabic Corpus),
-  in vier Stufen: sehr häufig (100×+), häufig (30–99×), mittel (10–29×), selten (unter 10×).
-- **Täglich 10 neue Wörter** (in den Einstellungen änderbar). Zuerst kommt die
-  eigene Liste (`data/quran-list.js`, 110 Wörter in 10er-Gruppen) in ihrer
-  Reihenfolge, danach die übrigen Wörter nach Häufigkeit. Doppelte sind gewollt.
-  Ein verpasster Tag stapelt sich nicht. Wiederholen ist freiwillig.
-- **Karte:** Wort in uthmanischer Schreibweise wie im Mushaf, deutsche Bedeutung,
-  bei Verben Vergangenheit, Präsens und Masdar.
+- **1008 Wörter**, nach Häufigkeit im Quran sortiert (Quranic Arabic Corpus),
+  in vier Stufen: sehr häufig (100×+), häufig (30–99×), mittel (10–29×), selten (unter 10×),
+  dazu die **eigene Liste** (`data/quran-list.js`, 216 Wörter).
+
+### Lernlogik (seit Version 9)
+
+- **Reihenfolge:** erst alle Wörter nach Häufigkeit (Rang 1 bis 1008), danach
+  die eigene Liste in ihrer Reihenfolge. Doppelte (ein Wort in beiden Teilen)
+  sind gewollt und werden getrennt gelernt.
+- **Täglich 5 neue Wörter** (Einstellungen → „Neue Wörter pro Tag“). Ein neues
+  Wort kommt zuerst als **Lernkarte** (Arabisch, Deutsch, Formen), dann wird es
+  in **beiden Richtungen** abgefragt: *Arabisch → Deutsch* und *Deutsch → Arabisch*.
+  Die Richtung steht oben auf der Karte. Bewertet wird selbst: umdrehen, dann
+  „Wusste ich nicht“ / „Wusste ich“ (Tastatur: Leertaste/Enter = umdrehen,
+  1 = nicht gewusst, 2 = gewusst).
+- **Gekonnt** ist ein Wort erst nach **3 richtigen Antworten**, mindestens eine
+  in jede Richtung, und die entscheidende Antwort kommt an einem **späteren Tag**
+  als die erste richtige (nicht an einem Tag, an dem das Wort falsch war).
+  Nach dem ersten Tag hat ein Wort also typischerweise 2 richtige Antworten und
+  ist noch „in Arbeit“.
+- **Falsch:** der Zähler dieser Richtung sinkt um 1 (nicht unter 0), die Frage
+  kommt in derselben Runde nach ein paar Karten wieder.
+- **Tagesrunde (Pflicht):** die neuen Wörter des Tages plus die
+  **Wiederholungsfragen** der Wörter in Arbeit (jedes Wort in Arbeit ist jeden
+  Tag dran, bis es gekonnt ist; beide Richtungen; höchstens 30 Fragen am Tag,
+  der Rest kommt am nächsten Tag). Ein verpasster Tag stapelt sich nicht.
+- **Vorarbeiten:** Auf „Heute“ lassen sich jederzeit beliebig viele weitere neue
+  Wörter lernen (1–20 pro Durchgang, auch mehrmals). Es sind die nächsten noch
+  nicht gelernten Wörter; der Plan des nächsten Tages bringt danach wieder 5 neue.
+- **Wiederholen (freiwillig):** nur gekonnte Wörter, in wachsenden Abständen
+  (3, 7, 14, 30, 60, 120 Tage). Wird ein gekonntes Wort falsch beantwortet,
+  ist es wieder „in Arbeit“ und kommt ab dem nächsten Tag in die Tagesrunde.
+- **Jede Karte zählt für sich:** Fortschritt gilt nur für genau das gelernte
+  Wort – nicht für andere Formen und nicht für das gleiche Wort im anderen Teil.
+  „Fortschritt“ zeigt ehrliche Zahlen: gekonnt, in Arbeit, noch neu, Tage in Folge.
+- **Verben:** Vergangenheit und Gegenwart werden immer zusammen abgefragt und
+  sind beschriftet. Der Masdar steht nur zur Info auf der Rückseite, ebenso der
+  Plural bei Nomen; beides wird nicht abgefragt.
+- **Neustart:** Beim ersten Start von Version 9 wurde der alte Quran-Fortschritt
+  auf null gesetzt (Grammatik und Alltagsteil bleiben). Der alte Stand liegt
+  unverändert im Speicher unter `arabisch_lernen_v1_backup_v8`. Eine
+  Sicherungsdatei aus der Zeit davor übernimmt beim Laden nur die Grammatik.
+- **Karte:** Wort in uthmanischer Schreibweise wie im Mushaf, deutsche Bedeutung.
 - **Grammatik:** 24 kurze Lektionen (Präfixe & Suffixe, Verbkonjugation,
   Nomen-Grundlagen) mit Quran-Beispielen und Übungen.
 - **Schrift:** KFGQPC Uthmanic Script Hafs (King Fahd Complex), in der App eingebettet.
@@ -197,7 +232,7 @@ css/styles.css          Design (Apple-Stil, hell/dunkel)
 js/                     App-Code (store mit Wiederholungssystem, data, path, qplan, ui, views …)
 data/
   quran-vocab.js        Quran-Wortschatz nach Häufigkeit (1008 Wörter)
-  quran-list.js         eigene Liste (110 Wörter in 10er-Gruppen)
+  quran-list.js         eigene Liste (216 Wörter in 10er-Gruppen)
   quran-grammar.js      24 Grammatik-Lektionen mit Übungen
   appdata.js            Datenbündel des Alltagsteils
   *.json                Alltagsdaten als JSON (zum Nachschlagen); quran.json gehört
