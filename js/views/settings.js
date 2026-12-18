@@ -21,7 +21,7 @@ AR.views = AR.views || {};
     cq.appendChild(el("div", { class: "setting" }, [
       el("div", {}, [
         el("div", { class: "s-l", text: "Neue Wörter pro Tag" }),
-        el("div", { class: "s-d", text: "Gilt ab sofort, auch für heute" })
+        el("div", { class: "s-d", text: "Standard 5 · gilt ab sofort, auch für heute" })
       ]),
       stepper(AR.qplan.dailyNew(), 1, 30, function (n) { store.set("dailyNew", n); })
     ]));
@@ -139,7 +139,7 @@ AR.views = AR.views || {};
     card3.appendChild(imp);
     card3.appendChild(el("button", { class: "btn block", style: "color:var(--danger)",
       onclick: function () {
-        if (confirm("Wirklich den Quran-Fortschritt zurücksetzen? Gelernte Wörter und Grammatik-Ergebnisse gehen verloren.")) {
+        if (confirm("Wirklich den Quran-Fortschritt zurücksetzen? Der Stand aller Wörter und die Grammatik-Ergebnisse gehen verloren, der Lernplan beginnt wieder vorne.")) {
           store.resetQuran(); ui.toast("Quran-Fortschritt zurückgesetzt"); render(main);
         }
       } }, "Quran-Fortschritt zurücksetzen"));
@@ -168,7 +168,8 @@ AR.views = AR.views || {};
     view.appendChild(el("div", { class: "section-title", text: "Über" }));
     var qm = (window.QVOCAB && window.QVOCAB.meta) || {};
     view.appendChild(el("div", { class: "card muted", style: "font-size:13px" }, [
-      el("p", { text: "Quran-Wortschatz: " + AR.qplan.words().length + " Wörter, sortiert nach Häufigkeit im Quran." }),
+      el("p", { text: "Quran-Wortschatz: " + AR.qplan.words().length + " Wörter, sortiert nach Häufigkeit im Quran, danach " +
+        AR.qplan.listWords().length + " Wörter deiner eigenen Liste." }),
       qm.sources ? el("p", { text: "Quellen: " + qm.sources }) : null,
       el("p", { text: "Arabische Schrift: KFGQPC Uthmanic Script Hafs (King Fahd Glorious Quran Printing Complex)." }),
       el("p", { text: "Alltagsteil: " + (m.vocab_total || 0) + " Vokabeln · " + (m.sentences || 0) + " Satzmuster · " +

@@ -1,5 +1,5 @@
 /* ============================================================
-   views/woerter.js – Eigene Liste und Quran-Wortschatz nach Häufigkeit
+   views/woerter.js – Quran-Wortschatz nach Häufigkeit und eigene Liste
    ============================================================ */
 window.AR = window.AR || {};
 AR.views = AR.views || {};
@@ -7,23 +7,24 @@ AR.views = AR.views || {};
   "use strict";
   var el = AR.ui.el, ui = AR.ui, qp = AR.qplan, data = AR.data;
 
-  // "L" = eigene Liste, 0 = alle nach Häufigkeit, sonst Stufe 1–4
-  var cat = qp.listWords().length ? "L" : 0;
+  // 0 = alle (in Lernreihenfolge), 1–4 = Häufigkeitsstufe, "L" = eigene Liste
+  var cat = 0;
   var query = "";
+  var DOT = { known: " ok", learning: " wip", "new": "" };
 
   function render(main) {
     var view = el("div", { class: "view" });
-    view.appendChild(ui.largeTitle("Wörter", (qp.listWords().length ? qp.listWords().length + " aus deiner Liste · " : "") +
-      qp.words().length + " nach Häufigkeit"));
+    view.appendChild(ui.largeTitle("Wörter", qp.words().length + " nach Häufigkeit" +
+      (qp.listWords().length ? " · " + qp.listWords().length + " aus deiner Liste" : "")));
 
     var search = el("input", { type: "search", class: "searchfield", enterkeyhint: "search",
       placeholder: "Suchen – Deutsch oder Arabisch", value: query });
     view.appendChild(search);
 
     var chips = el("div", { class: "chip-scroll" });
-    var first = qp.listWords().length ? [{ id: "L", name: "Meine Liste" }] : [];
-    first.concat([{ id: 0, name: "Alle" }], qp.CATS).forEach(function (c) {
-      var n = c.id === "L" ? qp.listWords().length : c.id ? qp.inCat(c.id).length : qp.words().length;
+    var last = qp.listWords().length ? [{ id: "L", name: "Meine Liste" }] : [];
+    [{ id: 0, name: "Alle" }].concat(qp.CATS, last).forEach(function (c) {
+      var n = c.id === "L" ? qp.listWords().length : c.id ? qp.inCat(c.id).length : qp.allWords().length;
       chips.appendChild(el("button", { class: "fchip" + (cat === c.id ? " on" : ""),
         onclick: function () { cat = c.id; render(main); } }, [
         c.name, el("span", { class: "fchip-n", text: n })
@@ -39,10 +40,11 @@ AR.views = AR.views || {};
     function draw() {
       AR.ui.clear(body);
       var c = (cat && cat !== "L") ? qp.CATS[cat - 1] : null;
-      var words = cat === "L" ? qp.listWords() : cat ? qp.inCat(cat) : qp.words();
-      var learned = words.filter(function (w) { return qp.isLearned(w.id); }).length;
-      info.textContent = (cat === "L" ? "Wird zuerst gelernt, in dieser Reihenfolge · " : c ? c.range + " im Quran · " : "") +
-        learned + " von " + words.length + " gelernt";
+      var words = cat === "L" ? qp.listWords() : cat ? qp.inCat(cat) : qp.allWords();
+      var cn = qp.counts(words);
+      info.textContent = (cat === "L" ? "Kommt nach allen Wörtern nach Häufigkeit dran · " :
+        c ? c.range + " im Quran · " : "In Lernreihenfolge · ") +
+        cn.known + " von " + words.length + " gekonnt" + (cn.learning ? ", " + cn.learning + " in Arbeit" : "");
 
       var q = query.trim().toLowerCase(), qb = arKeys(query.trim().replace(/^[ٱا]ل(?=..)/, ""))[0];
       if (q) {
@@ -51,9 +53,11 @@ AR.views = AR.views || {};
         words = qp.allWords().filter(function (w) {
           if (w.de.toLowerCase().indexOf(q) >= 0) return true;
           if (!qb) return false;
-          var k = arKeys(w.ar), p = w.plural ? arKeys(w.plural) : ["", ""];
-          return k[0].indexOf(qb) >= 0 || k[1].indexOf(qb) >= 0 ||
-            (!!w.plural && (p[0].indexOf(qb) >= 0 || p[1].indexOf(qb) >= 0));
+          var forms = [w.ar, w.plural, w.past, w.present].filter(Boolean);
+          return forms.some(function (f) {
+            var k = arKeys(f);
+            return k[0].indexOf(qb) >= 0 || k[1].indexOf(qb) >= 0;
+          });
         });
       }
       if (!words.length) {
@@ -77,12 +81,13 @@ AR.views = AR.views || {};
   }
 
   function row(w) {
-    var learned = qp.isLearned(w.id);
+    var st = qp.status(w.id);
+    var label = st === "known" ? "gekonnt" : st === "learning" ? "in Arbeit" : "noch neu";
     return el("button", { class: "lr word-row", onclick: function () { ui.wordSheet(w); } }, [
-      el("span", { class: "wr-dot" + (learned ? " ok" : "") }),
+      el("span", { class: "wr-dot" + DOT[st], title: label, "aria-label": label }),
       el("div", { class: "lr-main" }, [
         el("div", { class: "lr-t", text: w.de }),
-        el("div", { class: "lr-s", text: w.list ? "Meine Liste · Gruppe " + w.group + " · " + qp.catName(w) : w.count + "×" })
+        el("div", { class: "lr-s", text: w.list ? "Meine Liste · Gruppe " + w.group + " · " + qp.catName(w) : w.count + "× · " + qp.catName(w) })
       ]),
       ui.ar(w.ar, "wr-ar")
     ]);
