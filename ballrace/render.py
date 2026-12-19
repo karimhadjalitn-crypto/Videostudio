@@ -15,6 +15,14 @@ BG = (10, 6, 18)
 WHITE = (255, 255, 255)
 MAX_DRAWN = 2200                    # draw at most this many swarm balls (the pile is solid anyway)
 BAR_Y = 548                         # lead bar
+# TikTok covers the top ~230 px (search bar) and the bottom ~420 px (caption, buttons).
+# Sim geometry is squashed vertically into the safe band; physics stays in sim units.
+SAFE_TOP, SAFE_BOT = 640, 1372
+K = (SAFE_BOT - SAFE_TOP) / (FINISH_Y + 30 - PANEL_TOP)
+
+
+def Y(y):
+    return SAFE_TOP + (np.asarray(y, dtype=float) - PANEL_TOP) * K
 _fonts = {}
 
 
@@ -80,12 +88,12 @@ class Renderer:
     def __init__(self, match, times, frames, events, title_parts):
         self.m, self.times, self.frames, self.ev = match, times, frames, events
         self.title_parts = title_parts
-        self.walls = wall_ys(match.levels)
+        self.walls = [float(Y(w)) for w in wall_ys(match.levels)]
         self.sides = {"left": match.left, "right": match.right}
         self.win_t, self.win_side = events["win"]
         self.breaks = {"left": [], "right": []}
         for t, side, k, y in events["breaks"]:
-            self.breaks[side].append((t, k, y))
+            self.breaks[side].append((t, k, float(Y(y))))
         self.split, self.changes = lead_track(match, frames, times, events["win"])
         rng = np.random.default_rng(99)
         self.debris = {}
@@ -110,7 +118,7 @@ class Renderer:
         g = ImageDraw.Draw(glow)
         for key, cfg in self.sides.items():
             x0, x1 = COL[key]
-            top, bot = PANEL_TOP, FINISH_Y + 30
+            top, bot = SAFE_TOP, SAFE_BOT + 8
             d.rounded_rectangle((x0, top, x1, bot), 18, fill=mul(cfg.color, 0.06))
             d.rounded_rectangle((x0, top, x1, bot), 18, outline=cfg.color, width=4)
             g.rounded_rectangle((x0 // 2, top // 2, x1 // 2, bot // 2), 9, outline=mul(cfg.color, 0.8), width=4)
@@ -118,18 +126,18 @@ class Renderer:
             for i in range((x1 - x0) // sq + 1):
                 for j in range(2):
                     if (i + j) % 2 == 0:
-                        d.rectangle((x0 + i * sq, FINISH_Y + j * 15, min(x0 + (i + 1) * sq, x1), FINISH_Y + j * 15 + 15),
+                        d.rectangle((x0 + i * sq, SAFE_BOT + j * 8, min(x0 + (i + 1) * sq, x1), SAFE_BOT + j * 8 + 8),
                                     fill=(240, 240, 245))
         # coloured title: "1 BALL vs 10,000 BALLS"
-        size = 74
+        size = 70
         parts = [(txt, self.sides[c].color if c in self.sides else WHITE) for txt, c in self.title_parts]
         while sum(d.textlength(t, font=F(size)) for t, _ in parts) > W - 70:
             size -= 2
         x = (W - sum(d.textlength(t, font=F(size)) for t, _ in parts)) / 2
         for txt, col in parts:
-            d.text((x, 150), txt, font=F(size), fill=col, anchor="lm")
+            d.text((x, 262), txt, font=F(size), fill=col, anchor="lm")
             if col != WHITE:
-                g.text((x / 2, 75), txt, font=F(size / 2), fill=mul(col, 0.9), anchor="lm")
+                g.text((x / 2, 131), txt, font=F(size / 2), fill=mul(col, 0.9), anchor="lm")
             x += d.textlength(txt, font=F(size))
         glow = glow.filter(ImageFilter.GaussianBlur(8)).resize((W, H), Image.BILINEAR)
         return ImageChops.add(img, glow)
@@ -234,12 +242,12 @@ class Renderer:
                 db = self.debris[(key, kb)]
                 fade = 1 - a / 0.7
                 xs = db["x"] + db["vx"] * a
-                ys = yb + db["vy"] * a + 0.5 * 2600 * a * a
+                ys = yb + db["vy"] * K * a + 0.5 * 2600 * K * a * a
                 for xi, yi, si in zip(xs, ys, db["s"]):
                     d.ellipse((xi - si, yi - si, xi + si, yi + si), fill=mul(cfg.color, fade * dim))
                     g.ellipse((xi / 2 - si, yi / 2 - si, xi / 2 + si, yi / 2 + si), fill=mul(cfg.color, fade * dim * 0.8))
 
-        xs, ys, r = s["x"], s["y"], s["r"]
+        xs, ys, r = s["x"], Y(s["y"]), s["r"]
         if len(xs) == 1:                                   # hero ball: white-hot core, coloured halo
             xi, yi = float(xs[0]), float(ys[0])
             g.ellipse(((xi - r * 2.0) / 2, (yi - r * 2.0) / 2, (xi + r * 2.0) / 2, (yi + r * 2.0) / 2), fill=color)
@@ -262,12 +270,15 @@ class Renderer:
         value = s["power"] if cfg.big == "power" else s["n"]
         pop = max([math.exp(-(ts - t_b) / 0.13) for t_b, _, _ in self.breaks[key] if ts >= t_b] or [0.0])
         base = 150
-        while d.textlength(fmt(value), font=F(base)) > 430 and base > 60:
+        while d.textlength(fmt(value), font=F(base)) > 330 and base > 60:
             base -= 6
         size = base * (1 + 0.15 * pop)
-        self._txt(d, (cx, 318), fmt(value), size, mul(WHITE, dim))
-        g.text((cx / 2, 318 / 2), fmt(value), font=F(size / 2), fill=mul(cfg.color, 0.9 * dim), anchor="mm")
-        self._txt(d, (cx, 440), self.rule_text(cfg), 36, mul(cfg.color, dim))
+        self._txt(d, (cx, 380), fmt(value), size, mul(WHITE, dim))
+        g.text((cx / 2, 380 / 2), fmt(value), font=F(size / 2), fill=mul(cfg.color, 0.9 * dim), anchor="mm")
+        rs = 34
+        while d.textlength(self.rule_text(cfg), font=F(rs)) > 340 and rs > 18:
+            rs -= 1
+        self._txt(d, (cx, 480), self.rule_text(cfg), rs, mul(cfg.color, dim))
 
     # ---------------------------------------------------------------- winner
     def _draw_winner(self, d, g, ts):
@@ -277,7 +288,7 @@ class Renderer:
         cfg = self.sides[self.win_side]
         slide = ease_out(tb / 0.3)
         sc = 0.7 + 0.3 * slide + 0.08 * math.exp(-tb / 0.12) * slide
-        cx, cy = W // 2, 1010
+        cx, cy = W // 2, 1000
         bw, bh = 840 * sc, 260 * sc
         d.rounded_rectangle((cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), 36, fill=(8, 5, 14),
                             outline=mul(cfg.color, slide), width=7)

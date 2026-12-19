@@ -23,7 +23,7 @@ VB = G / (2 * HIT_RATE)      # bounce velocity
 
 PANEL_TOP = 600
 FINISH_Y = 1640
-COL = {"left": (40, 530), "right": (550, 1040)}   # panel x-ranges
+COL = {"left": (70, 430), "right": (490, 850)}    # panel x-ranges (kept clear of TikTok UI)
 PAD = 34
 
 

@@ -20,7 +20,7 @@ MATCH = Match(
     levels=12, hp0=6, hp_mult=3, seed=7,
 )
 TITLE = [("1 BALL", "left"), ("  vs  ", "white"), ("29,701 BALLS", "right")]
-VIDEO_ID = "02_pink_vs_green"
+VIDEO_ID = "02_pink_vs_green_v4"
 
 SLOW_LEN = 1.0      # sim seconds before the win that play in slow motion
 SLOW_RATE = 0.3     # playback speed during slow motion
