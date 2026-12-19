@@ -115,14 +115,15 @@ def build(frames_dur, events, intro, levels, seed=5):
     win_t += intro
 
     # --- intro: 3-2-1 + start ------------------------------------------------
-    step = intro / 3
-    for i in range(3):
-        t = np.arange(int(SR * 0.14)) / SR
-        beep = np.sin(2 * np.pi * 880 * t) * np.exp(-t / 0.06)
-        mix.add(i * step + 0.02, beep.astype(np.float32), 0.5)
-    mix.add(intro - 0.25, whoosh(0.5, True), 0.55)
-    mix.add(intro, pluck(84, 0.5, 0.2), 0.45)
-    mix.add(intro, pluck(91, 0.5, 0.2), 0.3)
+    if intro > 0:
+        step = intro / 3
+        for i in range(3):
+            t = np.arange(int(SR * 0.14)) / SR
+            beep = np.sin(2 * np.pi * 880 * t) * np.exp(-t / 0.06)
+            mix.add(i * step + 0.02, beep.astype(np.float32), 0.5)
+        mix.add(intro - 0.25, whoosh(0.5, True), 0.55)
+    mix.add(intro, pluck(84, 0.5, 0.2), 0.35)       # soft start ping
+    mix.add(intro, pluck(91, 0.5, 0.2), 0.22)
 
     # --- hits ---------------------------------------------------------------
     last_right_click = -1.0

@@ -16,9 +16,10 @@ W, H = 1080, 1920
 FPS = 30
 SUB = 8                      # physics substeps per video frame
 DT = 1.0 / (FPS * SUB)
-G = 6500.0                   # px/s^2
-HIT_RATE = 3.0               # bounces per second per ball
-VB = G / (2 * HIT_RATE)      # bounce velocity that gives that rate
+HIT_RATE = 2.4               # bounces per second per ball
+AMP = 66.0                   # bounce height in px (must stay below the wall spacing)
+G = 8 * AMP * HIT_RATE ** 2  # px/s^2 that gives exactly that height at that rate
+VB = G / (2 * HIT_RATE)      # bounce velocity
 
 PANEL_TOP = 600
 FINISH_Y = 1640
@@ -47,7 +48,7 @@ class SideCfg:
 class Match:
     left: SideCfg
     right: SideCfg
-    levels: int = 9
+    levels: int = 12
     hp0: int = 6
     hp_mult: int = 3
     title: str = "WHICH BALL WINS?"
@@ -88,7 +89,7 @@ class Side:
     @property
     def radius(self):
         if self.cfg.n0 == 1 and self.cfg.n_add == 0:
-            return 14 + 2.2 * self.k             # hero ball grows with its power
+            return 12 + 1.3 * self.k             # hero ball grows with its power
         return 4.0
 
     def floor(self):

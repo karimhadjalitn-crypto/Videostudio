@@ -10,13 +10,13 @@ import sim, audio
 from sim import Match, SideCfg, FPS, W, H
 from render import Renderer
 
-INTRO = 2.1          # seconds of 3-2-1 before the race starts
+INTRO = 0.0          # no countdown: the race starts on frame 1
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
 
 MATCH = Match(
     left=SideCfg("BLUE", (40, 190, 255), n0=1, n_add=0, p0=1, p_mult=3, drift=140, big="power"),
-    right=SideCfg("ORANGE", (255, 125, 25), n0=1, n_add=190, p0=1, p_mult=1, drift=14, big="count"),
-    levels=9, hp0=6, hp_mult=3, seed=7,
+    right=SideCfg("ORANGE", (255, 125, 25), n0=1, n_add=1000, p0=1, p_mult=1, drift=14, big="count"),
+    levels=12, hp0=6, hp_mult=3, seed=7,
 )
 VIDEO_ID = "01_blue_vs_orange"
 
@@ -31,8 +31,8 @@ def main():
 
     if "--stills" in sys.argv:
         win_t = events["win"][0]
-        for name, t in (("intro", 0.9), ("start", INTRO + 0.3), ("early", INTRO + 2.6), ("mid", INTRO + 9.0),
-                        ("late", INTRO + 14.2), ("win", INTRO + win_t + 1.4)):
+        for name, t in (("start", 0.1), ("early", 3.0), ("mid", 11.0), ("late", 20.0), ("final", win_t - 1.5),
+                        ("win", INTRO + win_t + 1.6)):
             fi = int(t * FPS)
             im = Image.frombytes("RGB", (W, H), r.render(fi))
             im.save(f"{OUT}/still_{name}.png")
