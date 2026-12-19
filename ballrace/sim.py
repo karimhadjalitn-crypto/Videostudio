@@ -38,6 +38,8 @@ class SideCfg:
     color: tuple
     n0: int = 1             # starting balls
     n_add: int = 0          # balls added per level
+    n_mult: float = 1.0     # balls multiplied per level (applied before n_add)
+    bursts: tuple = ()      # bonus levels: ((wall_index, extra_balls), ...) added when that wall breaks
     p0: int = 1             # starting power per ball
     p_mult: int = 1         # power multiplier per level
     drift: float = 12.0     # sideways wobble in px
@@ -130,9 +132,14 @@ class Side:
             return
         self.hp = float(self.hp_list[self.k])
         self.power *= self.cfg.p_mult
-        if self.cfg.n_add:
-            self.spawn(self.cfg.n_add, self.walls[k] - 6, 30.0)
-            self.n += self.cfg.n_add
+        add = int(round(self.n * (self.cfg.n_mult - 1))) + self.cfg.n_add
+        bonus = dict(self.cfg.bursts).get(k, 0)
+        if bonus:
+            events["bursts"].append((t, self.key, k, bonus))
+            add += bonus
+        if add > 0:
+            self.spawn(add, self.walls[k] - 6, 30.0)
+            self.n += add
 
     def snap(self, t):
         drift = self.cfg.drift
@@ -152,7 +159,7 @@ def run(match: Match, tail=2.2, win_pause=0.45, record_times=None, record=True):
     """
     rng = np.random.default_rng(match.seed)
     sides = [Side(match.left, "left", match, rng), Side(match.right, "right", match, rng)]
-    events = {"hits": [], "breaks": [], "win": None}
+    events = {"hits": [], "breaks": [], "bursts": [], "win": None}
     frames, t, ri = [], 0.0, 0
     end_t = None
     while True:

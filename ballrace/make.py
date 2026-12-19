@@ -6,7 +6,7 @@
 import os, subprocess, sys, time
 import numpy as np
 from PIL import Image
-import sim, audio
+import sim, audio, render
 from sim import Match, SideCfg, FPS, W, H
 from render import Renderer
 
@@ -36,9 +36,22 @@ VIDEOS = {
             levels=12, hp0=6, hp_mult=3, seed=7),
         title=[("TÜRKİYE", "left"), ("  vs  ", "dim"), ("ALBANIA", "right")],
         hero="right"),
+    # German video: yellow vs violet, bonus-ball bursts give a lead change early (~5 s) and a close finish.
+    "de_gelb_violett": dict(
+        id="04_gelb_vs_violett_de",
+        match=Match(
+            left=SideCfg("VIOLETT", (170, 90, 255), n0=1, n_add=0, p0=1, p_mult=3, drift=140, big="power"),
+            right=SideCfg("GELB", (255, 214, 0), n0=3, n_add=0, p0=1, p_mult=1, drift=14, big="count",
+                          bursts=((2, 12000), (7, 32000))),
+            levels=12, hp0=6, hp_mult=3, seed=7),
+        title=[("1 KUGEL", "left"), ("  vs  ", "white"), ("44.003 KUGELN", "right")],
+        hero="left", lang="de",
+        ctas=[(0.4, 5.5, "WER GEWINNT? TIPPE IN DEN KOMMENTAREN"),
+              (6.5, 11.5, "VIOLETT ODER GELB? SCHREIB ES UNTEN")]),
 }
 KEY = next((a for a in sys.argv[1:] if not a.startswith("--")), "pink_green")
 V = VIDEOS[KEY]
+render.LANG = V.get("lang", "en")
 MATCH, TITLE, VIDEO_ID, HERO = V["match"], V["title"], V["id"], V["hero"]
 
 SLOW_LEN = 1.0      # sim seconds before the win that play in slow motion
@@ -73,6 +86,9 @@ def main():
     assert abs(events["win"][0] - win_t) < 1e-6, "simulation is not deterministic"
     warp = lambda t: float(np.interp(t, s_grid, v_grid, left=-1.0))
     r = Renderer(MATCH, times, frames, events, TITLE)
+    r.ctas = list(V.get("ctas", []))
+    if r.ctas:
+        r.ctas.append((slow[0] - 0.8, slow[1] + 0.2, "LIKE + KOMMENTAR – WER HAT RECHT?"))
     print(f"winner={events['win'][1]} at {warp(win_t):.1f}s video, total {total:.1f}s, "
           f"slow-mo {slow[0]:.1f}-{slow[1]:.1f}s, lead changes {[(round(warp(t),1), w) for t, w in r.changes]}")
 
