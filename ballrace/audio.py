@@ -108,75 +108,106 @@ class Mix:
         self.buf[i:i + n, 1] += sig[:n] * r
 
 
-def build(frames_dur, events, intro, levels, seed=5):
+def shepard(dur, f_lo=55.0, octaves=7, speed=0.35, seed=0):
+    """Endlessly rising Shepard glissando (speed = octaves per second)."""
+    t = np.arange(int(SR * dur)) / SR
+    out = np.zeros_like(t)
+    for i in range(octaves):
+        pos = (i + speed * t) % octaves                    # position in octaves above f_lo
+        f = f_lo * 2 ** pos
+        amp = np.exp(-0.5 * ((pos - octaves / 2) / (octaves / 5)) ** 2)
+        out += amp * np.sin(2 * np.pi * np.cumsum(f) / SR)
+    return (out / octaves * 2.2).astype(np.float32)
+
+
+def heartbeat():
+    return np.concatenate([thud(0.16, 90, 40) * 1.0, np.zeros(int(SR * 0.09), np.float32),
+                           thud(0.3, 80, 36) * 0.75]).astype(np.float32)
+
+
+def build(total, events, warp, slow, lead_changes, levels, seed=5):
+    """warp: sim time -> video time.  slow: (video_start, video_end) of the slow-motion finale."""
     rng = np.random.default_rng(seed)
-    mix = Mix(frames_dur)
-    win_t, win_side = events["win"]
-    win_t += intro
+    mix = Mix(total)
+    win_s, win_side = events["win"]
+    win_t = warp(win_s)
+    slow0, slow1 = slow
 
-    # --- intro: 3-2-1 + start ------------------------------------------------
-    if intro > 0:
-        step = intro / 3
-        for i in range(3):
-            t = np.arange(int(SR * 0.14)) / SR
-            beep = np.sin(2 * np.pi * 880 * t) * np.exp(-t / 0.06)
-            mix.add(i * step + 0.02, beep.astype(np.float32), 0.5)
-        mix.add(intro - 0.25, whoosh(0.5, True), 0.55)
-    mix.add(intro, pluck(84, 0.5, 0.2), 0.35)       # soft start ping
-    mix.add(intro, pluck(91, 0.5, 0.2), 0.22)
+    mix.add(0.0, pluck(84, 0.5, 0.2), 0.3)                 # start ping on frame 1
+    mix.add(0.0, whoosh(0.6, False), 0.3)
 
-    # --- hits ---------------------------------------------------------------
-    last_right_click = -1.0
+    # --- hits -------------------------------------------------------------------
+    last_right = -1.0
     for t, side, n, k in events["hits"]:
-        T = t + intro
+        T = warp(t)
+        if T >= win_t:
+            continue
         if side == "left":
-            note = pent_note(48, k)                    # one pentatonic step per level
-            mix.add(T, pluck(note, 0.4, 0.11), 0.55, -0.55)
+            mix.add(T, pluck(pent_note(48, k), 0.4, 0.11), 0.55, -0.5)
         else:
-            if T - last_right_click < 1 / 110:
+            if T - last_right < 1 / 110:
                 continue
-            last_right_click = T
-            g = 0.018 + 0.05 * min(1.0, np.log10(n + 1) / 2.2)
-            idx = int(rng.integers(0, 10))
-            mix.add(T, pluck(pent_note(72, idx), 0.2, 0.045), g, 0.55)
+            last_right = T
+            g = 0.016 + 0.045 * min(1.0, np.log10(n + 1) / 2.5)
+            mix.add(T, pluck(pent_note(72, int(rng.integers(0, 10))), 0.2, 0.045), g, 0.5)
 
-    # --- wall breaks ----------------------------------------------------------
+    # --- wall breaks: thud + crack + reward jingle ----------------------------------
     for t, side, k, y in events["breaks"]:
-        T = t + intro
-        pan = -0.55 if side == "left" else 0.55
         if k + 1 >= levels:
-            continue                                   # last wall is handled by the finish sound
+            continue
+        T = warp(t)
+        pan = -0.5 if side == "left" else 0.5
         mix.add(T, thud(), 0.5, pan)
         mix.add(T, crack(0.1, seed=k), 0.12, pan)
-        base = pent_note(60, k)
-        if side == "left":                             # power-up arpeggio
+        if side == "left":
             for j in range(3):
                 mix.add(T + 0.05 + 0.06 * j, pluck(pent_note(60, k + 2 * j), 0.35, 0.12), 0.3, pan)
-        else:                                          # sparkle sweep for the new balls
+        else:
             for j in range(6):
-                mix.add(T + 0.03 * j, pluck(pent_note(72, j + k // 2), 0.25, 0.07), 0.16, pan)
+                mix.add(T + 0.03 * j, pluck(pent_note(72, j + k // 2), 0.25, 0.07), 0.15, pan)
 
-    # --- tension bed ----------------------------------------------------------
-    n = int(SR * (win_t - intro))
-    t = np.arange(n) / SR
-    f = 82 * (1 + 1.2 * t / t[-1])
-    bed = np.sin(2 * np.pi * np.cumsum(f) / SR) * (0.5 + 0.5 * np.sin(2 * np.pi * 3 * t))
-    bed *= np.linspace(0.02, 0.09, n)
-    mix.add(intro, bed.astype(np.float32), 1.0)
+    # --- pulse: kick that speeds up the whole race (entrainment + escalation) ---------
+    bpm0, bpm1 = 100.0, 156.0
+    T = 0.35
+    kick = thud(0.22, 120, 48)
+    while T < slow0:
+        mix.add(T, kick, 0.22)
+        bpm = bpm0 + (bpm1 - bpm0) * (T / slow0) ** 1.3
+        T += 60.0 / bpm
 
-    # --- finish ---------------------------------------------------------------
+    # --- Shepard riser into the finale, then a hard cut (the drop) ------------------
+    r0 = max(0.0, slow0 - 6.0)
+    rise = shepard(slow0 - r0, speed=0.45)
+    rise *= np.linspace(0.0, 1.0, len(rise)) ** 1.6
+    mix.add(r0, rise, 0.2)
+
+    # --- slow motion: everything drops out, heartbeat only ----------------------------
+    mix.add(slow0, whoosh(0.9, False, seed=11), 0.45)
+    mix.add(slow0, slide(0.9, 260, 55), 0.25)
+    T = slow0 + 0.15
+    while T < win_t - 0.2:
+        mix.add(T, heartbeat(), 0.6)
+        T += 0.78
+
+    # --- lead changes ---------------------------------------------------------------
+    for t, who in lead_changes:
+        T = warp(t)
+        pan = -0.5 if who == "left" else 0.5
+        mix.add(T, whoosh(0.5, True, seed=7), 0.3, pan)
+        mix.add(T, bell(84, 0.9), 0.28, pan)
+
+    # --- finish -------------------------------------------------------------------
     pan = -0.4 if win_side == "left" else 0.4
-    mix.add(win_t, thud(0.8, 160, 36), 0.85)
-    mix.add(win_t, crack(0.14, 9), 0.15)
+    mix.add(win_t, thud(0.9, 170, 32), 1.0)
+    mix.add(win_t, crack(0.16, 9), 0.2)
+    mix.add(win_t, whoosh(0.9, False), 0.45)
     for j, m in enumerate((72, 76, 79, 84, 88)):
-        mix.add(win_t + 0.05 + 0.09 * j, bell(m), 0.42, pan * (1 - j / 5))
-    mix.add(win_t + 0.0, whoosh(0.8, False), 0.45)
-    mix.add(win_t + 0.1, slide(), 0.18, -pan)          # loser slides down
+        mix.add(win_t + 0.08 + 0.09 * j, bell(m), 0.42, pan * (1 - j / 5))
+    mix.add(win_t + 0.12, slide(), 0.16, -pan)
 
-    # --- master ---------------------------------------------------------------
-    out = mix.buf[: int(SR * frames_dur)]
+    out = mix.buf[: int(SR * total)]
     out = np.tanh(out * 1.25) / np.tanh(1.25)
-    fade = int(SR * 0.4)
+    fade = int(SR * 0.25)
     out[-fade:] *= np.linspace(1, 0, fade)[:, None]
     out *= 0.80 / max(1e-6, np.abs(out).max())
     return out

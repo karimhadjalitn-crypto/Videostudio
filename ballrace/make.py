@@ -1,54 +1,73 @@
-"""Build one "Which ball wins?" video.
+"""Build one "Which ball wins?" video, following PLAYBOOK.md.
 
     python3 make.py            # full render -> output/<id>.mp4
-    python3 make.py --stills   # only a few preview frames -> output/still_*.png
+    python3 make.py --stills   # a few preview frames -> output/still_*.png
 """
-import subprocess, sys, time, os
-from PIL import Image
+import os, subprocess, sys, time
 import numpy as np
+from PIL import Image
 import sim, audio
 from sim import Match, SideCfg, FPS, W, H
 from render import Renderer
 
-INTRO = 0.0          # no countdown: the race starts on frame 1
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
 
+PINK = (255, 46, 150)
+LIME = (160, 255, 30)
 MATCH = Match(
-    left=SideCfg("BLUE", (40, 190, 255), n0=1, n_add=0, p0=1, p_mult=3, drift=140, big="power"),
-    right=SideCfg("ORANGE", (255, 125, 25), n0=1, n_add=1000, p0=1, p_mult=1, drift=14, big="count"),
+    left=SideCfg("PINK", PINK, n0=1, n_add=0, p0=1, p_mult=3, drift=140, big="power"),
+    right=SideCfg("GREEN", LIME, n0=1, n_add=2700, p0=1, p_mult=1, drift=14, big="count"),
     levels=12, hp0=6, hp_mult=3, seed=7,
 )
-VIDEO_ID = "01_blue_vs_orange"
+TITLE = [("1 BALL", "left"), ("  vs  ", "white"), ("29,701 BALLS", "right")]
+VIDEO_ID = "02_pink_vs_green"
+
+SLOW_LEN = 1.0      # sim seconds before the win that play in slow motion
+SLOW_RATE = 0.3     # playback speed during slow motion
+RAMP = 0.25         # sim seconds to ease in/out of slow motion
+
+
+def time_warp(start_t, win_t, end_t):
+    """Map sim time <-> video time: the video starts at start_t (skips the slow opening)
+    and has a slow-motion window right before the win."""
+    s = np.arange(start_t, end_t + 0.5, 1 / 4800)
+    a, b = win_t - SLOW_LEN, win_t + 0.04
+    rate = np.ones_like(s)
+    rate = np.where((s > a - RAMP) & (s <= a), 1 + (SLOW_RATE - 1) * (s - (a - RAMP)) / RAMP, rate)
+    rate = np.where((s > a) & (s <= b), SLOW_RATE, rate)
+    rate = np.where((s > b) & (s <= b + RAMP), SLOW_RATE + (1 - SLOW_RATE) * (s - b) / RAMP, rate)
+    v = np.concatenate([[0.0], np.cumsum(np.diff(s) / rate[1:])])
+    return s, v, (float(np.interp(a, s, v)), float(np.interp(b, s, v)))
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    frames, events = sim.run(MATCH)
-    total = INTRO + len(frames) / FPS
+    _, ev0 = sim.run(MATCH, record=False)                 # pass 1: when does the race end?
+    win_t = ev0["win"][0]
+    end_t = win_t + 0.45 + 2.2
+    start_t = max(0.0, min(b[0] for b in ev0["breaks"]) - 0.7)   # 1st explosion ~0.7 s into the video
+    s_grid, v_grid, slow = time_warp(start_t, win_t, end_t)
+    total = float(np.interp(end_t, s_grid, v_grid))
     n_frames = int(total * FPS)
-    print(f"sim done: winner={events['win']}, {n_frames} frames, {total:.1f}s")
-    r = Renderer(MATCH, INTRO, frames, events)
+    times = np.interp(np.arange(n_frames) / FPS, v_grid, s_grid)
+    frames, events = sim.run(MATCH, record_times=times)    # pass 2: one snapshot per video frame
+    assert abs(events["win"][0] - win_t) < 1e-6, "simulation is not deterministic"
+    warp = lambda t: float(np.interp(t, s_grid, v_grid, left=-1.0))
+    r = Renderer(MATCH, times, frames, events, TITLE)
+    print(f"winner={events['win'][1]} at {warp(win_t):.1f}s video, total {total:.1f}s, "
+          f"slow-mo {slow[0]:.1f}-{slow[1]:.1f}s, lead changes {[(round(warp(t),1), w) for t, w in r.changes]}")
 
     if "--stills" in sys.argv:
-        win_t = events["win"][0]
-        for name, t in (("start", 0.1), ("early", 3.0), ("mid", 11.0), ("late", 20.0), ("final", win_t - 1.5),
-                        ("win", INTRO + win_t + 1.6)):
-            fi = int(t * FPS)
-            im = Image.frombytes("RGB", (W, H), r.render(fi))
-            im.save(f"{OUT}/still_{name}.png")
-            print("saved", name)
+        for name, v in (("start", 0.05), ("t1", 1.2), ("early", 3.0), ("mid", 12.0), ("slowmo", slow[0] + 1.5),
+                        ("win", warp(win_t) + 0.05), ("banner", warp(win_t) + 1.4)):
+            fi = min(n_frames - 1, int(v * FPS))
+            Image.frombytes("RGB", (W, H), r.render(fi)).save(f"{OUT}/still_{name}.png")
+        print("stills saved")
         return
 
     wav = f"{OUT}/{VIDEO_ID}.wav"
-    audio.write_wav(wav, audio.build(total, events, INTRO, MATCH.levels))
+    audio.write_wav(wav, audio.build(total, events, warp, slow, r.changes, MATCH.levels))
     mp4 = f"{OUT}/{VIDEO_ID}.mp4"
-    if "--audio-only" in sys.argv:            # swap the soundtrack, keep the rendered picture
-        tmp = mp4 + ".tmp.mp4"
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", mp4, "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "copy",
-                        "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", tmp], check=True)
-        os.replace(tmp, mp4)
-        print("audio replaced ->", mp4)
-        return
     cmd = ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
            "-i", "-", "-i", wav, "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p",
            "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", mp4]
@@ -56,10 +75,11 @@ def main():
     t0 = time.time()
     for fi in range(n_frames):
         ff.stdin.write(r.render(fi))
-        if fi % 60 == 0:
+        if fi % 150 == 0:
             print(f"frame {fi}/{n_frames}  {time.time() - t0:.0f}s", flush=True)
     ff.stdin.close()
     ff.wait()
+    os.remove(wav)
     print("done ->", mp4, f"({time.time() - t0:.0f}s)")
 
 

@@ -142,11 +142,17 @@ class Side:
                     r=self.radius, since_hit=t - self.last_hit)
 
 
-def run(match: Match, tail=4.5, win_pause=0.4):
+def run(match: Match, tail=2.2, win_pause=0.45, record_times=None, record=True):
+    """Run the race.
+
+    record_times: sorted sim times at which to take a snapshot (one per video frame).
+                  Default = one per 1/FPS. Lets the caller do slow motion.
+    record=False: only compute events (fast first pass to find the winning moment).
+    """
     rng = np.random.default_rng(match.seed)
     sides = [Side(match.left, "left", match, rng), Side(match.right, "right", match, rng)]
     events = {"hits": [], "breaks": [], "win": None}
-    frames, t, frame_i = [], 0.0, 0
+    frames, t, ri = [], 0.0, 0
     end_t = None
     while True:
         frozen = events["win"] is not None
@@ -159,12 +165,24 @@ def run(match: Match, tail=4.5, win_pause=0.4):
                     end_t = s.won_t + win_pause + tail
                     break
         t += DT
-        if t >= frame_i / FPS:
-            frames.append({s.key: s.snap(t) for s in sides})
-            frame_i += 1
-        if end_t is not None and t > end_t:
+        if record:
+            while True:
+                if record_times is not None:
+                    if ri >= len(record_times):
+                        break
+                    nxt = record_times[ri]
+                else:
+                    nxt = ri / FPS
+                if t < nxt:
+                    break
+                frames.append({s.key: s.snap(t) for s in sides})
+                ri += 1
+        done = end_t is not None and t > end_t
+        if record_times is not None:
+            done = ri >= len(record_times)
+        if done:
             break
-        if t > 90:
+        if t > 120:
             raise RuntimeError("race never finished - retune the match")
     return frames, events
 
