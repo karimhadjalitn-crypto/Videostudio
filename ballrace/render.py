@@ -14,7 +14,9 @@ FONT_PATH = "/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf"
 BG = (10, 6, 18)
 WHITE = (255, 255, 255)
 MAX_DRAWN = 2200                    # draw at most this many swarm balls (the pile is solid anyway)
-BAR_Y = 548                         # lead bar
+BAR_Y = 548                         # lead bar (no flags)
+BAR_Y_FLAGS = 598                   # lead bar when flags are shown
+DIMTXT = (140, 140, 158)
 # TikTok covers the top ~230 px (search bar) and the bottom ~420 px (caption, buttons).
 # Sim geometry is squashed vertically into the safe band; physics stays in sim units.
 SAFE_TOP, SAFE_BOT = 640, 1372
@@ -91,6 +93,15 @@ class Renderer:
         self.walls = [float(Y(w)) for w in wall_ys(match.levels)]
         self.sides = {"left": match.left, "right": match.right}
         self.win_t, self.win_side = events["win"]
+        self.flags = {}
+        for key, cfg in self.sides.items():
+            if cfg.flag:
+                fl = Image.open(cfg.flag).convert("RGBA").resize((132, 99), Image.LANCZOS)
+                m = Image.new("L", fl.size, 0)
+                ImageDraw.Draw(m).rounded_rectangle((0, 0, fl.size[0] - 1, fl.size[1] - 1), 14, fill=255)
+                fl.putalpha(m)
+                self.flags[key] = fl
+        self.bar_y = BAR_Y_FLAGS if self.flags else BAR_Y
         self.breaks = {"left": [], "right": []}
         for t, side, k, y in events["breaks"]:
             self.breaks[side].append((t, k, float(Y(y))))
@@ -130,13 +141,14 @@ class Renderer:
                                     fill=(240, 240, 245))
         # coloured title: "1 BALL vs 10,000 BALLS"
         size = 70
-        parts = [(txt, self.sides[c].color if c in self.sides else WHITE) for txt, c in self.title_parts]
-        while sum(d.textlength(t, font=F(size)) for t, _ in parts) > W - 70:
+        parts = [(txt, self.sides[c].color if c in self.sides else (DIMTXT if c == "dim" else WHITE), c in self.sides)
+                 for txt, c in self.title_parts]
+        while sum(d.textlength(t, font=F(size)) for t, _, _ in parts) > W - 70:
             size -= 2
-        x = (W - sum(d.textlength(t, font=F(size)) for t, _ in parts)) / 2
-        for txt, col in parts:
+        x = (W - sum(d.textlength(t, font=F(size)) for t, _, _ in parts)) / 2
+        for txt, col, glows in parts:
             d.text((x, 262), txt, font=F(size), fill=col, anchor="lm")
-            if col != WHITE:
+            if glows:
                 g.text((x / 2, 131), txt, font=F(size / 2), fill=mul(col, 0.9), anchor="lm")
             x += d.textlength(txt, font=F(size))
         glow = glow.filter(ImageFilter.GaussianBlur(8)).resize((W, H), Image.BILINEAR)
@@ -159,6 +171,7 @@ class Renderer:
         ts = self.times[fi]
         snap = self.frames[fi]
         img = self.base.copy()
+        self._img = img
         d = ImageDraw.Draw(img)
         glow = Image.new("RGB", (W // 2, H // 2))
         g = ImageDraw.Draw(glow)
@@ -196,6 +209,7 @@ class Renderer:
     # ------------------------------------------------------------- lead bar
     def _draw_bar(self, d, g, fi, ts):
         x0, x1, h = 60, W - 60, 18
+        BAR_Y = self.bar_y
         split = self.split[fi]
         xs = x0 + (x1 - x0) * split
         lc, rc = self.sides["left"].color, self.sides["right"].color
@@ -269,16 +283,20 @@ class Renderer:
         cx = (x0 + x1) // 2
         value = s["power"] if cfg.big == "power" else s["n"]
         pop = max([math.exp(-(ts - t_b) / 0.13) for t_b, _, _ in self.breaks[key] if ts >= t_b] or [0.0])
-        base = 150
+        fl = self.flags.get(key)
+        ny, ry, base = (460, 540, 118) if fl else (380, 480, 150)
+        if fl:                                             # flag above the number, dims with a losing side
+            rgb = Image.blend(Image.new("RGB", fl.size, (0, 0, 0)), fl.convert("RGB"), dim)
+            self._img.paste(rgb, (int(cx - fl.size[0] / 2), 312), fl.getchannel("A"))
         while d.textlength(fmt(value), font=F(base)) > 330 and base > 60:
             base -= 6
         size = base * (1 + 0.15 * pop)
-        self._txt(d, (cx, 380), fmt(value), size, mul(WHITE, dim))
-        g.text((cx / 2, 380 / 2), fmt(value), font=F(size / 2), fill=mul(cfg.color, 0.9 * dim), anchor="mm")
+        self._txt(d, (cx, ny), fmt(value), size, mul(WHITE, dim))
+        g.text((cx / 2, ny / 2), fmt(value), font=F(size / 2), fill=mul(cfg.color, 0.9 * dim), anchor="mm")
         rs = 34
         while d.textlength(self.rule_text(cfg), font=F(rs)) > 340 and rs > 18:
             rs -= 1
-        self._txt(d, (cx, 480), self.rule_text(cfg), rs, mul(cfg.color, dim))
+        self._txt(d, (cx, ry), self.rule_text(cfg), rs, mul(cfg.color, dim))
 
     # ---------------------------------------------------------------- winner
     def _draw_winner(self, d, g, ts):
@@ -294,7 +312,10 @@ class Renderer:
                             outline=mul(cfg.color, slide), width=7)
         g.rounded_rectangle(((cx - bw / 2) / 2, (cy - bh / 2) / 2, (cx + bw / 2) / 2, (cy + bh / 2) / 2), 18,
                             outline=mul(cfg.color, slide), width=6)
-        self._txt(d, (cx, cy - 40 * sc), f"{cfg.name} WINS", 140 * sc, mul(cfg.color, slide))
-        g.text((cx / 2, (cy - 40 * sc) / 2), f"{cfg.name} WINS", font=F(70 * sc), fill=mul(cfg.color, 0.8 * slide), anchor="mm")
+        wsize = 140
+        while d.textlength(f"{cfg.name} WINS", font=F(wsize)) > 740 and wsize > 50:   # fit inside the banner
+            wsize -= 4
+        self._txt(d, (cx, cy - 40 * sc), f"{cfg.name} WINS", wsize * sc, mul(cfg.color, slide))
+        g.text((cx / 2, (cy - 40 * sc) / 2), f"{cfg.name} WINS", font=F(wsize * sc / 2), fill=mul(cfg.color, 0.8 * slide), anchor="mm")
         pulse = 0.78 + 0.22 * math.sin(tb * 7)
         self._txt(d, (cx, cy + 68 * sc), "DID YOU PICK RIGHT?", 50 * sc, mul(WHITE, slide * pulse))

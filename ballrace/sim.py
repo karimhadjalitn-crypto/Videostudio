@@ -42,6 +42,7 @@ class SideCfg:
     p_mult: int = 1         # power multiplier per level
     drift: float = 12.0     # sideways wobble in px
     big: str = "power"      # which number the header shows ("power"|"count")
+    flag: str = ""          # optional flag image shown above the column
 
 
 @dataclass

@@ -125,7 +125,7 @@ def heartbeat():
                            thud(0.3, 80, 36) * 0.75]).astype(np.float32)
 
 
-def build(total, events, warp, slow, lead_changes, levels, seed=5):
+def build(total, events, warp, slow, lead_changes, levels, hero="left", seed=5):
     """warp: sim time -> video time.  slow: (video_start, video_end) of the slow-motion finale."""
     rng = np.random.default_rng(seed)
     mix = Mix(total)
@@ -142,14 +142,15 @@ def build(total, events, warp, slow, lead_changes, levels, seed=5):
         T = warp(t)
         if T >= win_t:
             continue
-        if side == "left":
-            mix.add(T, pluck(pent_note(48, k), 0.4, 0.11), 0.55, -0.5)
+        pan = -0.5 if side == "left" else 0.5
+        if side == hero:
+            mix.add(T, pluck(pent_note(48, k), 0.4, 0.11), 0.55, pan)
         else:
             if T - last_right < 1 / 110:
                 continue
             last_right = T
             g = 0.016 + 0.045 * min(1.0, np.log10(n + 1) / 2.5)
-            mix.add(T, pluck(pent_note(72, int(rng.integers(0, 10))), 0.2, 0.045), g, 0.5)
+            mix.add(T, pluck(pent_note(72, int(rng.integers(0, 10))), 0.2, 0.045), g, pan)
 
     # --- wall breaks: thud + crack + reward jingle ----------------------------------
     for t, side, k, y in events["breaks"]:
@@ -159,7 +160,7 @@ def build(total, events, warp, slow, lead_changes, levels, seed=5):
         pan = -0.5 if side == "left" else 0.5
         mix.add(T, thud(), 0.5, pan)
         mix.add(T, crack(0.1, seed=k), 0.12, pan)
-        if side == "left":
+        if side == hero:
             for j in range(3):
                 mix.add(T + 0.05 + 0.06 * j, pluck(pent_note(60, k + 2 * j), 0.35, 0.12), 0.3, pan)
         else:

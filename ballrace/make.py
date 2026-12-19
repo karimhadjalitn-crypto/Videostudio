@@ -12,15 +12,34 @@ from render import Renderer
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
 
-PINK = (255, 46, 150)
-LIME = (160, 255, 30)
-MATCH = Match(
-    left=SideCfg("PINK", PINK, n0=1, n_add=0, p0=1, p_mult=3, drift=140, big="power"),
-    right=SideCfg("GREEN", LIME, n0=1, n_add=2700, p0=1, p_mult=1, drift=14, big="count"),
-    levels=12, hp0=6, hp_mult=3, seed=7,
-)
-TITLE = [("1 BALL", "left"), ("  vs  ", "white"), ("29,701 BALLS", "right")]
-VIDEO_ID = "02_pink_vs_green_v4"
+FLAGS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "flags")
+
+# Each video = a matchup, a title and an id.  Run:  python3 make.py [video_key] [--stills]
+VIDEOS = {
+    "pink_green": dict(
+        id="02_pink_vs_green_v4",
+        match=Match(
+            left=SideCfg("PINK", (255, 46, 150), n0=1, n_add=0, p0=1, p_mult=3, drift=140, big="power"),
+            right=SideCfg("GREEN", (160, 255, 30), n0=1, n_add=2700, p0=1, p_mult=1, drift=14, big="count"),
+            levels=12, hp0=6, hp_mult=3, seed=7),
+        title=[("1 BALL", "left"), ("  vs  ", "white"), ("29,701 BALLS", "right")],
+        hero="left"),
+    # Both flags are red, so the sides need different colours: Turkey = white (crescent and star),
+    # Albania = red.  Albania is the single ball; the result is pure maths, not a statement.
+    "tr_al": dict(
+        id="03_turkiye_vs_albania",
+        match=Match(
+            left=SideCfg("TÜRKİYE", (255, 255, 255), n0=100, n_add=2470, p0=1, p_mult=1, drift=14, big="count",
+                         flag=f"{FLAGS}/tr.png"),
+            right=SideCfg("ALBANIA", (235, 28, 36), n0=1, n_add=0, p0=1, p_mult=3, drift=140, big="power",
+                          flag=f"{FLAGS}/al.png"),
+            levels=12, hp0=6, hp_mult=3, seed=7),
+        title=[("TÜRKİYE", "left"), ("  vs  ", "dim"), ("ALBANIA", "right")],
+        hero="right"),
+}
+KEY = next((a for a in sys.argv[1:] if not a.startswith("--")), "pink_green")
+V = VIDEOS[KEY]
+MATCH, TITLE, VIDEO_ID, HERO = V["match"], V["title"], V["id"], V["hero"]
 
 SLOW_LEN = 1.0      # sim seconds before the win that play in slow motion
 SLOW_RATE = 0.3     # playback speed during slow motion
@@ -66,7 +85,7 @@ def main():
         return
 
     wav = f"{OUT}/{VIDEO_ID}.wav"
-    audio.write_wav(wav, audio.build(total, events, warp, slow, r.changes, MATCH.levels))
+    audio.write_wav(wav, audio.build(total, events, warp, slow, r.changes, MATCH.levels, hero=HERO))
     mp4 = f"{OUT}/{VIDEO_ID}.mp4"
     cmd = ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
            "-i", "-", "-i", wav, "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p",
