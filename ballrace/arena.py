@@ -806,10 +806,20 @@ def add_impacts(mix, a, rng):
                 bank[(kind, ci, hq)] = tick(kind, ci, hq / 2.0, kind * 1000 + ci * 10 + hq)
     gain = {0: 0.115, 1: 0.135, 2: 0.135, 3: 0.085}
     for t, kind, sp, x, c in a.hits:
+        # once the circle is crowded (from ~19 s) the ball-on-ball ticks step back so the real impacts
+        # on the pliers / wall stay audible instead of one shrill wash
+        dens = min(1.0, max(0.0, (t - 18.0) / 6.0))
         for j in range(len(sp)):
             v = float(sp[j])
             hq = 0 if v < 90 else (1 if v < 280 else 2)
             g = gain[kind] * (0.25 + 0.75 * min(1.0, v / 320.0) ** 0.7)
+            if kind == 3:
+                if rng.random() > 1.0 - 0.75 * dens:
+                    continue
+                g *= 1.0 - 0.6 * dens
+                hq = min(hq, 1 if dens < 0.5 else 0)
+            else:
+                g *= 1.0 + 0.5 * dens
             mix.add(t + 0.0083 * rng.random(), bank[(kind, int(c[j]), hq)], g, float(np.clip((x[j] - CX) / R * 0.8, -1, 1)))
 
 
@@ -860,7 +870,7 @@ def build_audio(a, total):
 
 SEED = 9
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
-VIDEO_ID = "11_crusher_sound"
+VIDEO_ID = "12_crusher_sound2"
 
 
 def main():
