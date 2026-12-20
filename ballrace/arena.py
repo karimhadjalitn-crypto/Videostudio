@@ -24,7 +24,9 @@ ARM_A = 0.40 * R                # radius of each hook (half circle through the p
 ARM_TH = 22.0
 GEAR_R = 34.0
 OMEGA = 2.0                     # rad/s, each arm (opposite directions)
-DURATION = 46.0
+OVERFILL_T = 33.0               # from here the circle is stuffed beyond full ...
+EXPLODE_T = 42.0                # ... until it bursts; the video ends with the explosion
+DURATION = EXPLODE_T + 1.7
 CRUSH_T = 0.34                  # press + melt time before the burst
 PAINT_T = 1.3                   # full circle: how long a fresh colour keeps spreading
 PAINT_P = 0.05
@@ -36,14 +38,16 @@ PALETTE = [(25, 95, 255), (255, 228, 0), (150, 45, 255), (20, 215, 70), (245, 25
 class Arena:
     def __init__(self, seed):
         self.rng = np.random.default_rng(seed)
-        cap = CAP + 80
+        cap = int(CAP * 1.8) + 120
         self.p = np.zeros((cap, 2)); self.v = np.zeros((cap, 2))
         self.c = np.zeros(cap, int); self.born = np.zeros(cap); self.paint = np.zeros(cap)
+        self.side = np.ones((cap, 2))          # which side of each arm a ball is on (+1 outside, -1 inside)
         self.n = 0
         self.t = 0.0
         self.colour_idx = 0
         self.groups = []                # crush groups (dicts), also used by the renderer
         self.open_group = None
+        self.exploded = False
         self.events = {"wall": [], "arm": [], "crush": [], "spawn": []}
         self.phase0 = self.rng.uniform(0, 2 * math.pi)
         a = self.rng.uniform(0, 2 * math.pi); d = self.rng.uniform(0.55, 0.8) * R
@@ -55,12 +59,15 @@ class Arena:
         self.p[i] = (x, y); self.v[i] = (sp * math.cos(ang), sp * math.sin(ang))
         self.c[i] = ci; self.born[i] = self.t
         self.paint[i] = self.t + PAINT_T if self.n >= CAP * 0.97 else 0.0
+        if hasattr(self, "phase0"):
+            for k, (ax, ay, _, _) in enumerate(self.arms(self.t)):
+                self.side[i, k] = 1.0 if math.hypot(x - ax, y - ay) > ARM_A else -1.0
         self.n += 1
 
     def _remove(self, idx):
         keep = np.ones(self.n, bool); keep[idx] = False
         m = int(keep.sum())
-        for arr in (self.p, self.v, self.c, self.born, self.paint):
+        for arr in (self.p, self.v, self.c, self.born, self.paint, self.side):
             arr[:m] = arr[:self.n][keep]
         self.n = m
 
@@ -94,21 +101,38 @@ class Arena:
     def collide_obstacles(self):
         n = self.n
         P, V = self.p[:n], self.v[:n]
-        for cx, cy, b0, om in self.arms(self.t):
-            px, py, nx, ny, pen = self._arm_contact(P, cx, cy, b0)
-            m = pen > 0
-            if not m.any():
-                continue
-            pp = np.where(m, pen, 0.0)
-            P[:, 0] += nx * pp; P[:, 1] += ny * pp
-            sx, sy = -om * (py - CY), om * (px - CX)
-            rvx, rvy = V[:, 0] - sx, V[:, 1] - sy
-            vn = rvx * nx + rvy * ny
-            hit = m & (vn < 0)
-            f = np.where(hit, -1.7 * vn, 0.0)
-            V[:, 0] += f * nx; V[:, 1] += f * ny
-            for i in np.nonzero(hit & (vn < -50))[0][:3]:
-                self.events["arm"].append((self.t, float(-vn[i]), float(P[i, 0])))
+        reach = BR + ARM_TH / 2
+        for k, (cx, cy, b0, om) in enumerate(self.arms(self.t)):
+            dx, dy = P[:, 0] - cx, P[:, 1] - cy
+            d = np.hypot(dx, dy) + 1e-9
+            rx, ry = dx / d, dy / d
+            inspan = np.mod(np.arctan2(dy, dx) - b0, 2 * np.pi) <= math.pi
+            side = self.side[:n, k]
+            # along the arc a ball can never pass through: it stays on the side it came from
+            pen_arc = reach - side * (d - ARM_A)
+            m_arc = inspan & (pen_arc > 0)
+            # rounded ends: ordinary circle contact
+            px, py, nx, ny, pen_cap = self._arm_contact(P, cx, cy, b0)
+            m_cap = ~inspan & (pen_cap > 0)
+            nx = np.where(m_arc, side * rx, nx); ny = np.where(m_arc, side * ry, ny)
+            pen = np.where(m_arc, pen_arc, np.where(m_cap, pen_cap, 0.0))
+            m = m_arc | m_cap
+            # contact point on the arm centre line (for the arm's surface velocity)
+            px = np.where(m_arc, cx + ARM_A * rx, px); py = np.where(m_arc, cy + ARM_A * ry, py)
+            if m.any():
+                P[:, 0] += nx * pen; P[:, 1] += ny * pen
+                sx, sy = -om * (py - CY), om * (px - CX)
+                rvx, rvy = V[:, 0] - sx, V[:, 1] - sy
+                vn = rvx * nx + rvy * ny
+                hit = m & (vn < 0)
+                f = np.where(hit, -1.7 * vn, 0.0)
+                V[:, 0] += f * nx; V[:, 1] += f * ny
+                for i in np.nonzero(hit & (vn < -50))[0][:3]:
+                    self.events["arm"].append((self.t, float(-vn[i]), float(P[i, 0])))
+            # update the remembered side only where the ball is clear of the arc
+            d2 = np.hypot(P[:, 0] - cx, P[:, 1] - cy)
+            free = ~inspan | (np.abs(d2 - ARM_A) > reach + 0.5)
+            self.side[:n, k] = np.where(free, np.where(d2 > ARM_A, 1.0, -1.0), side)
         dx, dy = P[:, 0] - CX, P[:, 1] - CY
         d = np.hypot(dx, dy) + 1e-9
         pen = BR + GEAR_R - d
@@ -199,6 +223,30 @@ class Arena:
             for i in np.nonzero(hit & (vn > 60))[0][:4]:
                 self.events["wall"].append((self.t, float(vn[i]), float(P[i, 0])))
 
+    def cap_now(self):
+        if self.t < OVERFILL_T:
+            return CAP
+        return CAP * (1 + 0.65 * min(1.0, (self.t - OVERFILL_T) / (EXPLODE_T - OVERFILL_T)))
+
+    def explode(self):
+        self.exploded = True
+        n = self.n
+        dx, dy = self.p[:n, 0] - CX, self.p[:n, 1] - CY
+        d = np.hypot(dx, dy) + 1e-9
+        sp = 260 + 700 * (d / R) + self.rng.uniform(0, 220, n)
+        sw = self.rng.uniform(-0.25, 0.25, n)
+        ux, uy = dx / d, dy / d
+        self.v[:n, 0] = sp * (ux * np.cos(sw) - uy * np.sin(sw))
+        self.v[:n, 1] = sp * (ux * np.sin(sw) + uy * np.cos(sw))
+        self.events["explode"] = self.t
+
+    def clamp(self):
+        n = self.n
+        dx, dy = self.p[:n, 0] - CX, self.p[:n, 1] - CY
+        d = np.hypot(dx, dy) + 1e-9
+        k = np.minimum(1.0, (R - BR) / d)
+        self.p[:n, 0] = CX + dx * k; self.p[:n, 1] = CY + dy * k
+
     def lens_axis(self, t):
         (c1x, c1y, _, _), (c2x, c2y, _, _) = self.arms(t)
         ux, uy = (c1x + c2x) / 2 - CX, (c1y + c2y) / 2 - CY
@@ -250,7 +298,7 @@ class Arena:
         bx, by = CX + ux * rr, CY + uy * rr
         g["spawn"] = (bx, by)
         want = 3 if g["first"] else 4 * k
-        cnt = max(k, min(want, CAP - self.n))
+        cnt = max(k, min(want, int(self.cap_now()) - self.n))
         # tight hex cluster that blooms open
         pts = [(0.0, 0.0)]
         ring = 1
@@ -275,10 +323,17 @@ class Arena:
     def step(self, dt):
         self.t += dt
         n = self.n
+        if not self.exploded and self.t >= EXPLODE_T:
+            self.explode()
+        if self.exploded:
+            self.p[:n] += self.v[:n] * dt
+            self.v[:n] *= 0.997
+            return
         self.p[:n] += self.v[:n] * dt
         self.walls()
         self.collide_balls()
         self.collide_obstacles()
+        self.clamp()
         hit = self.pinched()
         if len(hit):
             self.crush([int(i) for i in hit[:20]])
@@ -287,7 +342,7 @@ class Arena:
                 self.release(g)
         n = self.n
         sp = np.hypot(self.v[:n, 0], self.v[:n, 1]) + 1e-9
-        target = V0 * max(0.15, 1 - (n / CAP) ** 3)
+        target = V0 * max(0.15, 1 - min(1.0, n / CAP) ** 3)
         k = 1 + 0.6 * dt * (target / sp - 1)
         self.v[:n] *= np.clip(k, 0.9, 1.1)[:, None]
         over = sp > 600
@@ -378,9 +433,16 @@ class Renderer:
         self.a, self.frames = arena, frames
         img = Image.new("RGB", (W, H), (0, 0, 0))
         d = ImageDraw.Draw(img)
-        d.ellipse((CX - R - 3, CY - R - 3, CX + R + 3, CY + R + 3), outline=(248, 248, 252), width=4)
         self.base = img
         rng = np.random.default_rng(3)
+        # explosion debris: ring fragments + shards
+        nf = 22
+        self.frag = [dict(a0=2 * math.pi * j / nf + rng.uniform(-0.05, 0.05), span=2 * math.pi / nf * rng.uniform(0.6, 0.95),
+                          sp=rng.uniform(450, 900), spin=rng.uniform(-5, 5)) for j in range(nf)]
+        m = 260
+        self.xsh = dict(ang=rng.uniform(0, 2 * np.pi, m), r0=np.sqrt(rng.uniform(0, 1, m)) * R, sp=rng.uniform(250, 900, m),
+                        size=rng.uniform(4, 11, m), rot=rng.uniform(0, 2 * np.pi, m), spin=rng.uniform(-12, 12, m),
+                        life=rng.uniform(0.6, 1.5, m), white=rng.random(m) < 0.3, col=rng.integers(0, len(PALETTE), m))
         for g in arena.groups:                         # shards for each burst
             m = 22 + 7 * min(10, len(g["members"]))
             g["sh"] = dict(ang=rng.uniform(0, 2 * np.pi, m), sp=rng.uniform(70, 330, m) * (0.8 + 0.1 * min(6, len(g["members"]))),
@@ -442,10 +504,57 @@ class Renderer:
                 size = max(4, int(size0 * min(1.18, s)))
             rgb, m = sprite(PALETTE[int(ci)], size)
             img.paste(rgb, (int(x - size / 2), int(y - size / 2)), m)
-        for layer in (0, 1):
-            for cx, cy, b0, om in self.a.arms(t):
-                self._arm(d, cx, cy, b0, layer)
-        self._gear(d, OMEGA * t * 0.8)
+        te = t - EXPLODE_T
+        pres = min(1.0, max(0.0, (t - (EXPLODE_T - 4.0)) / 4.0)) if te < 0 else 1.0
+        if te < 0.12:
+            for layer in (0, 1):
+                for cx, cy, b0, om in self.a.arms(min(t, EXPLODE_T)):
+                    self._arm(d, cx, cy, b0, layer)
+            self._gear(d, OMEGA * min(t, EXPLODE_T) * 0.8)
+        if te < 0:                                          # the wall: glows hotter as the pressure builds
+            wob = pres ** 2 * 7.0
+            rr = R + 3 + wob * math.sin(t * 47)
+            col = mixw((248, 248, 252), 0) if pres == 0 else tuple(int(v) for v in (255, 250 - 90 * pres, 250 - 170 * pres))
+            d.ellipse((CX - rr, CY - rr, CX + rr, CY + rr), outline=col, width=int(4 + 3 * pres))
+            if pres > 0:
+                g_.ellipse(((CX - rr) / 2, (CY - rr) / 2, (CX + rr) / 2, (CY + rr) / 2), outline=mul((255, 120, 60), pres * (0.6 + 0.4 * math.sin(t * 20))), width=int(3 + 6 * pres))
+        else:                                               # ring shatters into flying fragments
+            for f in self.frag:
+                if te > 1.3:
+                    break
+                a = max(0.0, 1 - te / 1.3)
+                mid = f["a0"] + f["span"] / 2
+                dist = f["sp"] * (1 - math.exp(-te / 0.5)) * 0.5
+                ox, oy = dist * math.cos(mid), dist * math.sin(mid)
+                rot = f["spin"] * te * 0.3
+                pts = []
+                for q in range(7):
+                    b = f["a0"] + f["span"] * q / 6
+                    x, y = CX + (R + 3) * math.cos(b), CY + (R + 3) * math.sin(b)
+                    mx, my = CX + (R + 3) * math.cos(mid), CY + (R + 3) * math.sin(mid)
+                    x, y = mx + (x - mx) * math.cos(rot) - (y - my) * math.sin(rot), my + (x - mx) * math.sin(rot) + (y - my) * math.cos(rot)
+                    pts.append((x + ox, y + oy))
+                d.line(pts, fill=mul((255, 240, 220), a), width=5)
+                g_.line([(x / 2, y / 2) for x, y in pts], fill=mul((255, 150, 80), a), width=4)
+            sh = self.xsh
+            for j in range(len(sh["ang"])):
+                life = sh["life"][j]
+                if te > life:
+                    continue
+                ang = sh["ang"][j]
+                dist = sh["r0"][j] + sh["sp"][j] * 0.5 * (1 - math.exp(-te / 0.5))
+                x, y = CX + dist * math.cos(ang), CY + dist * math.sin(ang)
+                a = (1 - te / life) ** 0.6
+                sz = sh["size"][j] * (0.6 + 0.4 * a)
+                rot = sh["rot"][j] + sh["spin"][j] * te
+                tri = [(x + sz * math.cos(rot + q * 2.1), y + sz * math.sin(rot + q * 2.1)) for q in range(3)]
+                col = (255, 255, 235) if sh["white"][j] else mixw(PALETTE[int(sh["col"][j])], 0.1)
+                d.polygon(tri, fill=mul(col, 0.35 + 0.65 * a))
+                g_.ellipse(((x - sz) / 2, (y - sz) / 2, (x + sz) / 2, (y + sz) / 2), fill=mul(col, 0.6 * a))
+            if te < 0.7:                                    # shock wave
+                rad = R * (1 + 1.4 * ease_out(te / 0.7))
+                a = 1 - te / 0.7
+                g_.ellipse(((CX - rad) / 2, (CY - rad) / 2, (CX + rad) / 2, (CY + rad) / 2), outline=mul((255, 230, 200), a), width=int(10 * a) + 2)
         # balls being crushed: pressed together into the gear corner, melting white-hot
         for g in self.a.groups:
             if not (g["t0"] <= t < g["release"] + 0.9):
@@ -472,6 +581,8 @@ class Renderer:
                         a = (1 - rk) * 0.55
                         g_.ellipse(((px - rad) / 2, (py - rad) / 2, (px + rad) / 2, (py + rad) / 2), outline=mul(mixw(PALETTE[oc], 0.3), a), width=2)
             else:
+                if "burst" not in g:
+                    continue
                 age = t - g["release"]
                 bx, by = g["burst"]
                 if age < 0.12:                                # white flash
@@ -508,9 +619,15 @@ class Renderer:
                     g_.ellipse(((sx - rad) / 2, (sy - rad) / 2, (sx + rad) / 2, (sy + rad) / 2), fill=mul(PALETTE[g["new"]], 0.5 * a))
         glow = glow.filter(ImageFilter.GaussianBlur(7)).resize((W, H), Image.BILINEAR)
         img = ImageChops.add(img, glow)
+        if te >= 0 and te < 0.35:                           # white flash
+            img = Image.blend(img, Image.new("RGB", (W, H), (255, 252, 245)), 0.55 * (1 - te / 0.35) ** 1.5)
+        shake = (pres ** 2 * 9) if te < 0 else 14 * math.exp(-te / 0.18)
+        if shake > 0.5:
+            rs = np.random.default_rng(fi)
+            img = ImageChops.offset(img, int(rs.uniform(-shake, shake)), int(rs.uniform(-shake, shake)))
         tail = DURATION - t
-        if tail < 0.5:
-            img = Image.blend(Image.new("RGB", (W, H)), img, max(0.0, tail / 0.5))
+        if tail < 0.4:
+            img = Image.blend(Image.new("RGB", (W, H)), img, max(0.0, tail / 0.4))
         return img.tobytes()
 
 
@@ -585,6 +702,24 @@ def build_audio(a, total):
         mix.add(g["release"], crunch(0.34, k), 0.42 + 0.05 * min(m, 6), (x - CX) / R * 0.5)
     for (t, ci, x) in thin(ev["spawn"], 0.03):
         mix.add(t + 0.02, pop(650 + 70 * ci), 0.14, (x - CX) / R * 0.6)
+    # finale: pressure riser + rumble, then the circle bursts
+    te = EXPLODE_T
+    rl = 5.0
+    sig = audio.shepard(rl, speed=0.45)
+    env = (np.arange(len(sig)) / len(sig)) ** 2
+    mix.add(te - rl, (sig * env).astype(np.float32), 0.22)
+    n = int(SR * rl)
+    nz = rng.standard_normal(n + 2000)
+    rum = np.convolve(nz, np.ones(400) / 400, mode="same")[:n] * 14
+    rum *= (np.arange(n) / n) ** 2 * (1 + 0.4 * np.sin(2 * np.pi * 9 * np.arange(n) / SR))
+    mix.add(te - rl, rum.astype(np.float32), 0.35)
+    mix.add(te, audio.thud(1.5, 210, 26), 1.3)
+    mix.add(te, audio.crack(0.25, 4), 0.6)
+    for j in range(4):
+        mix.add(te + 0.03 * j, crunch(0.7, 500 + j), 0.55, (j - 1.5) * 0.4)
+    mix.add(te, audio.whoosh(1.4, False, seed=9), 0.7)
+    for j in range(14):
+        mix.add(te + 0.05 + 0.06 * j, click(rng.uniform(1500, 3500), 0.04, 900 + j), 0.12, rng.uniform(-0.8, 0.8))
     out = mix.buf[: int(SR * total)]
     out = np.tanh(out * 1.4) / np.tanh(1.4)
     fade = int(SR * 0.4)
@@ -595,7 +730,7 @@ def build_audio(a, total):
 
 SEED = 9
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
-VIDEO_ID = "07_crusher_v2"
+VIDEO_ID = "08_crusher_finale"
 
 
 def main():
