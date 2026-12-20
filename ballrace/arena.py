@@ -18,15 +18,20 @@ import audio
 W, H, FPS, SUB = 1080, 1920, 30, 4
 CX, CY, R = 540.0, 880.0, 410.0
 BR = 17.5                       # ball radius (reference look: big, glossy)
+HARD_CAP = 470                  # beyond this the circle is simply jammed solid
+MAXPUSH = 2.0                   # max px a ball is pushed by its neighbours per iteration
+FORCE_MAX = 999                   # really-squeezed balls that must go this very step
+MAX_GROUP = 8                   # balls the press can take in one stroke
+FULL_N = 340                    # this many balls = brim-full: pressure builds, 4 s later it bursts
 CAP = 450                       # balls when the circle is "full"
 V0 = 125.0                       # floating speed
 ARM_A = 0.40 * R                # radius of each hook (half circle through the pivot)
 ARM_TH = 22.0
 GEAR_R = 34.0
 OMEGA = 2.0                     # rad/s, each arm (opposite directions)
-OVERFILL_T = 33.0               # from here the circle is stuffed beyond full ...
-EXPLODE_T = 42.0                # ... until it bursts; the video ends with the explosion
-DURATION = EXPLODE_T + 1.7
+
+
+
 CRUSH_T = 0.34                  # press + melt time before the burst
 PAINT_T = 1.3                   # full circle: how long a fresh colour keeps spreading
 PAINT_P = 0.05
@@ -38,18 +43,22 @@ PALETTE = [(0, 110, 255), (255, 225, 0), (165, 40, 255), (0, 225, 70), (255, 25,
 class Arena:
     def __init__(self, seed):
         self.rng = np.random.default_rng(seed)
-        cap = int(CAP * 1.8) + 120
+        cap = HARD_CAP + 200
         self.p = np.zeros((cap, 2)); self.v = np.zeros((cap, 2))
         self.c = np.zeros(cap, int); self.born = np.zeros(cap); self.paint = np.zeros(cap)
         self.side = np.ones((cap, 2))          # which side of each arm a ball is on (+1 outside, -1 inside)
         self.n = 0
         self.t = 0.0
+        self.th_t = [0.0]; self.th_v = [0.0]; self.rate = 1.0
         self.colour_idx = 0
         self.groups = []                # crush groups (dicts), also used by the renderer
         self.open_group = None
         self.exploded = False
         self.resid = np.zeros(0, bool)
+        self.explode_at = None
+        self.sq_hit = np.zeros(0, int)
         self.lane = 0
+        self.active = []
         self.events = {"wall": [], "arm": [], "crush": [], "spawn": []}
         self.phase0 = self.rng.uniform(0, 2 * math.pi)
         a = self.rng.uniform(0, 2 * math.pi); d = self.rng.uniform(0.55, 0.8) * R
@@ -74,15 +83,22 @@ class Arena:
         self.n = m
 
     # ------------------------------------------------------------------ arms
+    def theta(self, t):
+        """arm angle parameter: the pliers slow down as the circle fills, and lock when it is about to burst."""
+        if t >= self.th_t[-1]:
+            return self.th_v[-1] + self.rate * (t - self.th_t[-1])
+        return float(np.interp(t, self.th_t, self.th_v))
+
     def arms(self, t):
         """(centre x, y, start angle, omega) of each half-circle arm; arc covers [b0, b0 + pi]."""
-        f1 = self.phase0 + OMEGA * t
-        f2 = self.phase0 - OMEGA * t
+        th = self.theta(t)
+        f1 = self.phase0 + OMEGA * th
+        f2 = self.phase0 - OMEGA * th
         out = []
         for f, om, side in ((f1, OMEGA, 1), (f2, -OMEGA, 0)):
             cx, cy = CX + ARM_A * math.cos(f), CY + ARM_A * math.sin(f)
             b0 = f + math.pi if side else f            # arm 1: pivot -> far point, arm 2: far point -> pivot
-            out.append((cx, cy, b0, om))
+            out.append((cx, cy, b0, om * self.rate))
         return out
 
     def _arm_contact(self, P, cx, cy, b0):
@@ -119,7 +135,7 @@ class Arena:
             side = self.side[:n, k]
             # along the arc a ball can never pass through: it stays on the side it came from
             pen_arc = reach - side * (d - ARM_A)
-            fresh = (self.t - self.born[:n]) < 0.2            # balls sliding out from under the gear pass through
+            fresh = (self.t - self.born[:n]) < 0.3            # balls sliding out from under the gear pass through
             m_arc = inspan & (pen_arc > 0) & ~fresh
             # rounded ends: ordinary circle contact
             px, py, nx, ny, pen_cap = self._arm_contact(P, cx, cy, b0)
@@ -146,7 +162,8 @@ class Arena:
             d2 = np.hypot(P[:, 0] - cx, P[:, 1] - cy)
             inspan2 = np.mod(np.arctan2(P[:, 1] - cy, P[:, 0] - cx) - b0, 2 * np.pi) <= math.pi
             # the side only ever changes while a ball is beyond an arm's end - never along the arc itself
-            self.side[:n, k] = np.where(~inspan2 | fresh, np.where(d2 > ARM_A, 1.0, -1.0), side)
+            fresh2 = (self.t - self.born[:n]) < 0.4
+            self.side[:n, k] = np.where(~inspan2 | fresh2, np.where(d2 > ARM_A, 1.0, -1.0), side)
 
     def _gear_pass(self):
         n = self.n
@@ -154,7 +171,7 @@ class Arena:
         dx, dy = P[:, 0] - CX, P[:, 1] - CY
         d = np.hypot(dx, dy) + 1e-9
         pen = BR + GEAR_R - d
-        m = (pen > 0) & (self.t - self.born[:n] > 0.2)
+        m = (pen > 0) & (self.t - self.born[:n] > 0.3)
         if m.any():
             nx, ny = dx / d, dy / d
             pp = np.where(m, pen, 0.0)
@@ -208,8 +225,11 @@ class Arena:
                 dist = np.hypot(d[:, 0], d[:, 1]) + 1e-9
             nrm = d / dist[:, None]
             pen = np.clip(cs - dist, 0, 8.0) * 0.5 * 0.8
-            P[:, 0] += np.bincount(ia, nrm[:, 0] * pen, n) - np.bincount(ib, nrm[:, 0] * pen, n)
-            P[:, 1] += np.bincount(ia, nrm[:, 1] * pen, n) - np.bincount(ib, nrm[:, 1] * pen, n)
+            sx = np.bincount(ia, nrm[:, 0] * pen, n) - np.bincount(ib, nrm[:, 0] * pen, n)
+            sy = np.bincount(ia, nrm[:, 1] * pen, n) - np.bincount(ib, nrm[:, 1] * pen, n)
+            sm = np.hypot(sx, sy) + 1e-9
+            kk = np.minimum(1.0, MAXPUSH / sm)          # a crowd may squeeze a ball, never shove it through an arm
+            P[:, 0] += sx * kk; P[:, 1] += sy * kk
         # colour wave (full circle only): freshly painted balls pass their colour to touching balls
         if self.n >= CAP * 0.97:
             pa, pb = self.paint[ia] > self.t, self.paint[ib] > self.t
@@ -242,9 +262,7 @@ class Arena:
                 self.events["wall"].append((self.t, float(vn[i]), float(P[i, 0])))
 
     def cap_now(self):
-        if self.t < OVERFILL_T:
-            return CAP
-        return CAP * (1 + 0.18 * min(1.0, (self.t - OVERFILL_T) / (EXPLODE_T - OVERFILL_T)))
+        return HARD_CAP
 
     def explode(self):
         self.exploded = True
@@ -284,6 +302,7 @@ class Arena:
         d1 = np.hypot(P[:, 0] - c1x, P[:, 1] - c1y); d2 = np.hypot(P[:, 0] - c2x, P[:, 1] - c2y)
         inlens = (d1 < a) & (d2 < a)
         if not inlens.any() and not self.resid.any():
+            self.sq_hit = np.zeros(0, int)
             return np.zeros(0, int)
         ux, uy, L = self.lens_axis(self.t)
         dp = np.hypot(P[:, 0] - CX, P[:, 1] - CY)
@@ -291,18 +310,25 @@ class Arena:
         closing = L < GEAR_R + BR * 2.6                # lens nearly shut: whatever is left gets crushed
         sq = np.zeros(n, bool)
         if len(self.resid) == n:
-            sq = self.resid & (d1 < ARM_A + 2) & (d2 < ARM_A + 2)
+            sq = self.resid.copy()
+        self.sq_hit = np.nonzero(sq)[0]
         return np.nonzero((inlens & (corner | closing)) | sq)[0]
 
     # ----------------------------------------------------------------- crush
-    def crush(self, idx):
+    def crush(self, idx, force=False):
         g = self.open_group
+        if not force:
+            if g is not None and self.t - g["t0"] <= 0.22 and len(g["members"]) >= MAX_GROUP:
+                return                                      # the press only takes so many at once
+            idx = idx[:max(1, MAX_GROUP - (len(g["members"]) if g is not None and self.t - g["t0"] <= 0.22 else 0))]
         if g is None or self.t - g["t0"] > 0.22:
             self.colour_idx = (self.colour_idx + 1 + int(self.rng.integers(0, 3))) % len(PALETTE)
             g = dict(t0=self.t, release=self.t + CRUSH_T, members=[], new=self.colour_idx, done=False,
                      first=len(self.groups) == 0)
             self.groups.append(g)
             self.open_group = g
+        if force:
+            g["release"] = min(g["release"], self.t + 0.14)     # squeezed hard: it goes quickly, replacements follow at once
         for i in idx:
             g["members"].append((self.t, float(self.p[i, 0]), float(self.p[i, 1]), int(self.c[i])))
         self.events["crush"].append((self.t, float(self.p[idx[0], 0]), len(idx)))
@@ -314,36 +340,38 @@ class Arena:
         g["done"] = True
         g["burst"] = self.pinch_point(self.t)
         k = len(g["members"])
-        fill = self.n / CAP
-        mult = 4.0 if fill < 0.25 else (3.2 if fill < 0.6 else 2.6)
-        extra = 2 if g["first"] else int(round(k * (mult - 1)))
+        # every crush multiplies: k balls go in, 2-4x as many come out - the circle can only grow
+        mult = 3.0 if self.n < 100 else (2.5 if self.n < 250 else 2.2)
         pending = sum(max(0, h.get("emit_left", 0)) for h in self.groups)
-        room = max(0, int(self.cap_now()) - self.n - pending - k)
-        g["emit_left"] = k + min(extra, room)        # at least one-for-one: every crushed ball comes back out
+        room = max(0, HARD_CAP - self.n - pending - k)
+        # never fewer out than in: k come back for sure, the multiplier on top only while there is room
+        g["emit_left"] = 3 if g["first"] else k + min(int(round(k * (mult - 1))), room)
         g["emit_t"] = self.t + 0.05
-        g["emit_dt"] = 0.026
+        g["emit_dt"] = 0.008
         g["wait0"] = None
         g["spawn"] = self.back_point(self.t)
+        self.active.append(g)
 
     def back_point(self, t):
         ux, uy, _ = self.lens_axis(t)
         return CX - ux * 6.0, CY - uy * 6.0, -ux, -uy
 
     def emit_tick(self):
-        for g in self.groups[-12:]:
+        self.active = [g for g in self.active if g.get("emit_left", 0) > 0]
+        for g in self.active:
             if g.get("emit_left", 0) <= 0 or self.t < g["emit_t"]:
                 continue
             bx, by, dx, dy = self.back_point(self.t)
             # the exit is 52 px behind the gear centre: is there room for one more ball?
             ex, ey = CX + dx * (GEAR_R + BR + 2), CY + dy * (GEAR_R + BR + 2)
-            over = min(1.0, max(0.0, (self.t - OVERFILL_T) / (EXPLODE_T - OVERFILL_T)))
+            over = 1.0
             need = (1.45 - 0.2 * over) * BR
             near = 1e9
             if self.n:
                 slow = np.hypot(self.v[:self.n, 0], self.v[:self.n, 1]) < 300       # balls still flying out do not block
                 if slow.any():
                     near = np.min(np.hypot(self.p[:self.n, 0][slow] - ex, self.p[:self.n, 1][slow] - ey))
-            if near < need:
+            if False and near < need:
                 g["wait0"] = g["wait0"] if g["wait0"] is not None else self.t
                 if self.t - g["wait0"] < 0.3:
                     continue                                    # wait until the exit is clear
@@ -351,7 +379,7 @@ class Arena:
             if self.n >= len(self.p) - 2:
                 g["emit_left"] = 0
                 continue
-            lane = self.lane % 3 - 1
+            lane = self.lane % 4 - 1.5
             self.lane += 1
             ang = math.atan2(dy, dx) + lane * 0.07 + self.rng.uniform(-0.05, 0.05)
             self._add(bx - dy * lane * BR * 1.0, by + dx * lane * BR * 1.0, g["new"], ang, 600.0)
@@ -364,7 +392,15 @@ class Arena:
     def step(self, dt):
         self.t += dt
         n = self.n
-        if not self.exploded and self.t >= EXPLODE_T:
+        if self.explode_at is not None:
+            r = max(0.0, self.rate - dt / 0.5)                                  # locks while the pressure builds
+        else:
+            r = 1.0 - 0.65 * min(1.0, max(0.0, (n - 180) / 170.0)) ** 1.3         # slower and heavier as it fills
+        self.rate = r
+        self.th_t.append(self.t); self.th_v.append(self.th_v[-1] + r * dt)
+        if self.explode_at is None and self.n >= FULL_N:
+            self.explode_at = self.t + 4.0
+        if not self.exploded and self.explode_at is not None and self.t >= self.explode_at:
             self.explode()
         if self.exploded:
             self.p[:n] += self.v[:n] * dt
@@ -376,9 +412,13 @@ class Arena:
         self.collide_obstacles()
         self.clamp()
         hit = self.pinched()
+        if len(self.sq_hit):                                # really squeezed: it cannot hold, it goes now
+            self.crush([int(i) for i in self.sq_hit][:FORCE_MAX], force=True)
+            hit = self.pinched()                            # indices moved - look again
         if len(hit):
-            self.crush([int(i) for i in hit[:20]])
-        for g in self.groups[-3:]:
+            dp = np.hypot(self.p[hit, 0] - CX, self.p[hit, 1] - CY)
+            self.crush([int(i) for i in hit[np.argsort(dp)][:MAX_GROUP]])
+        for g in self.groups[-40:]:
             if not g["done"] and self.t >= g["release"]:
                 self.release(g)
         self.emit_tick()
@@ -397,11 +437,13 @@ def run(seed, record=False):
     a = Arena(seed)
     frames = []
     dt = 1 / FPS / SUB
-    for fi in range(int(DURATION * FPS)):
+    while a.t < 70.0:
         for _ in range(SUB):
             a.step(dt)
         if record:
             frames.append((a.p[:a.n].copy(), a.c[:a.n].copy(), a.born[:a.n].copy(), a.t))
+        if a.explode_at is not None and a.t > a.explode_at + 1.7:
+            break
     return a, frames
 
 
@@ -463,6 +505,7 @@ ARM_COL, ARM_DARK, ARM_HI = (168, 168, 174), (96, 96, 104), (200, 200, 206)
 class Renderer:
     def __init__(self, arena, frames):
         self.a, self.frames = arena, frames
+        self.total = len(frames) / FPS
         img = Image.new("RGB", (W, H), (0, 0, 0))
         d = ImageDraw.Draw(img)
         self.base = img
@@ -533,13 +576,14 @@ class Renderer:
             size = size0
             rgb, m = sprite(PALETTE[int(ci)], size)
             img.paste(rgb, (int(x - size / 2), int(y - size / 2)), m)
-        te = t - EXPLODE_T
-        pres = min(1.0, max(0.0, (t - (EXPLODE_T - 4.0)) / 4.0)) if te < 0 else 1.0
+        EXP = self.a.explode_at
+        te = t - EXP
+        pres = min(1.0, max(0.0, (t - (EXP - 4.0)) / 4.0)) if te < 0 else 1.0
         if te < 0.12:
             for layer in (0, 1):
-                for cx, cy, b0, om in self.a.arms(min(t, EXPLODE_T)):
+                for cx, cy, b0, om in self.a.arms(min(t, EXP)):
                     self._arm(d, cx, cy, b0, layer)
-            self._gear(d, OMEGA * min(t, EXPLODE_T) * 0.8)
+            self._gear(d, OMEGA * self.a.theta(min(t, EXP)) * 0.8)
         if te < 0:                                          # the wall: glows hotter as the pressure builds
             wob = pres ** 2 * 7.0
             rr = R + 3 + wob * math.sin(t * 47)
@@ -642,7 +686,7 @@ class Renderer:
                     d.polygon(tri, fill=mul(col, 0.35 + 0.65 * a))
                     g_.ellipse(((x - s) / 2, (y - s) / 2, (x + s) / 2, (y + s) / 2), fill=mul(col, 0.6 * a))
                 if "spawn" in g and age < 1.3 and g.get("emit_left", 0) > 0 or (age < 0.25 and "spawn" in g):
-                    _, _, ddx, ddy = self.a.back_point(min(t, EXPLODE_T))
+                    _, _, ddx, ddy = self.a.back_point(min(t, EXP))
                     sx, sy = CX + ddx * (GEAR_R + BR * 0.6), CY + ddy * (GEAR_R + BR * 0.6)
                     pulse = 0.55 + 0.45 * math.sin(age * 40)
                     rad = BR * (1.9 + 0.5 * pulse)
@@ -655,7 +699,7 @@ class Renderer:
         if shake > 0.5:
             rs = np.random.default_rng(fi)
             img = ImageChops.offset(img, int(rs.uniform(-shake, shake)), int(rs.uniform(-shake, shake)))
-        tail = DURATION - t
+        tail = self.total - t
         if tail < 0.4:
             img = Image.blend(Image.new("RGB", (W, H)), img, max(0.0, tail / 0.4))
         return img.tobytes()
@@ -733,7 +777,7 @@ def build_audio(a, total):
     for (t, ci, x) in thin(ev["spawn"], 0.03):
         mix.add(t + 0.02, pop(650 + 70 * ci), 0.14, (x - CX) / R * 0.6)
     # finale: pressure riser + rumble, then the circle bursts
-    te = EXPLODE_T
+    te = a.explode_at
     rl = 5.0
     sig = audio.shepard(rl, speed=0.45)
     env = (np.arange(len(sig)) / len(sig)) ** 2
@@ -760,7 +804,7 @@ def build_audio(a, total):
 
 SEED = 9
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
-VIDEO_ID = "09_crusher_flat"
+VIDEO_ID = "10_crusher_voll"
 
 
 def main():
