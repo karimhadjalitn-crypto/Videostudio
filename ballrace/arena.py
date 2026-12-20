@@ -45,7 +45,7 @@ class Arena:
         self.rng = np.random.default_rng(seed)
         cap = HARD_CAP + 200
         self.p = np.zeros((cap, 2)); self.v = np.zeros((cap, 2))
-        self.c = np.zeros(cap, int); self.born = np.zeros(cap); self.paint = np.zeros(cap)
+        self.c = np.zeros(cap, int); self.born = np.zeros(cap); self.lasth = np.full(cap, -9.0); self.paint = np.zeros(cap)
         self.side = np.ones((cap, 2))          # which side of each arm a ball is on (+1 outside, -1 inside)
         self.n = 0
         self.t = 0.0
@@ -60,6 +60,7 @@ class Arena:
         self.lane = 0
         self.active = []
         self.events = {"wall": [], "arm": [], "crush": [], "spawn": []}
+        self.hits = []                  # every single impact: (t, kind, speed[], x[], colour[])
         self.phase0 = self.rng.uniform(0, 2 * math.pi)
         a = self.rng.uniform(0, 2 * math.pi); d = self.rng.uniform(0.55, 0.8) * R
         self._add(CX + d * math.cos(a), CY + d * math.sin(a), 0, self.rng.uniform(0, 2 * math.pi))
@@ -68,7 +69,7 @@ class Arena:
     def _add(self, x, y, ci, ang, sp=V0):
         i = self.n
         self.p[i] = (x, y); self.v[i] = (sp * math.cos(ang), sp * math.sin(ang))
-        self.c[i] = ci; self.born[i] = self.t
+        self.c[i] = ci; self.born[i] = self.t; self.lasth[i] = -9.0
         self.paint[i] = self.t + PAINT_T if self.n >= CAP * 0.97 else 0.0
         if hasattr(self, "phase0"):
             for k, (ax, ay, _, _) in enumerate(self.arms(self.t)):
@@ -78,9 +79,20 @@ class Arena:
     def _remove(self, idx):
         keep = np.ones(self.n, bool); keep[idx] = False
         m = int(keep.sum())
-        for arr in (self.p, self.v, self.c, self.born, self.paint, self.side):
+        for arr in (self.p, self.v, self.c, self.born, self.paint, self.side, self.lasth):
             arr[:m] = arr[:self.n][keep]
         self.n = m
+
+    def _hit(self, idx, sp, kind, gap=0.022, thr=20.0):
+        """log an impact for the sound track: every ball that strikes something, no matter how often per second"""
+        if len(idx) == 0:
+            return
+        ok = (sp > thr) & (self.t - self.lasth[idx] >= gap)
+        if not ok.any():
+            return
+        idx = idx[ok]
+        self.lasth[idx] = self.t
+        self.hits.append((self.t, kind, sp[ok].astype(np.float32), self.p[idx, 0].astype(np.float32), self.c[idx].copy()))
 
     # ------------------------------------------------------------------ arms
     def theta(self, t):
@@ -153,8 +165,8 @@ class Arena:
                 hit = m & (vn < 0)
                 f = np.where(hit, -1.7 * vn, 0.0)
                 V[:, 0] += f * nx; V[:, 1] += f * ny
-                for i in np.nonzero(hit & (vn < -50))[0][:3]:
-                    self.events["arm"].append((self.t, float(-vn[i]), float(P[i, 0])))
+                hi = np.nonzero(hit)[0]
+                self._hit(hi, -vn[hi], 1)
             if final:                                   # what is still overlapping after all passes = really squeezed
                 res = m_arc & (pen_arc > 0.3 * reach) & (side < 0)
                 self.resid = res if k == 0 else (self.resid | res)
@@ -179,6 +191,8 @@ class Arena:
             vn = V[:, 0] * nx + V[:, 1] * ny
             f = np.where(m & (vn < 0), -1.7 * vn, 0.0)
             V[:, 0] += f * nx; V[:, 1] += f * ny
+            hi = np.nonzero(m & (vn < 0))[0]
+            self._hit(hi, -vn[hi], 2)
 
     # ------------------------------------------------------------ ball-ball
     def collide_balls(self):
@@ -243,6 +257,14 @@ class Arena:
         j = np.where(rel < 0, -(1 + 0.45) * rel * 0.5, 0.0)
         V[:, 0] += np.bincount(ia, j * nrm[:, 0], n) - np.bincount(ib, j * nrm[:, 0], n)
         V[:, 1] += np.bincount(ia, j * nrm[:, 1], n) - np.bincount(ib, j * nrm[:, 1], n)
+        ap = np.nonzero(rel < -25.0)[0]
+        if len(ap):
+            okp = ((self.t - self.lasth[ia[ap]]) >= 0.022) & ((self.t - self.lasth[ib[ap]]) >= 0.022)
+            ap = ap[okp]
+            if len(ap):
+                spd = -rel[ap]
+                self.lasth[ia[ap]] = self.t; self.lasth[ib[ap]] = self.t
+                self.hits.append((self.t, 3, spd.astype(np.float32), self.p[ia[ap], 0].astype(np.float32), self.c[ia[ap]].copy()))
 
     def walls(self):
         n = self.n
@@ -258,8 +280,8 @@ class Arena:
             hit = out & (vn > 0)
             f = np.where(hit, -1.9 * vn, 0.0)
             V[:, 0] += f * nx; V[:, 1] += f * ny
-            for i in np.nonzero(hit & (vn > 60))[0][:4]:
-                self.events["wall"].append((self.t, float(vn[i]), float(P[i, 0])))
+            hi = np.nonzero(hit)[0]
+            self._hit(hi, vn[hi], 0)
 
     def cap_now(self):
         return HARD_CAP
@@ -754,14 +776,48 @@ def thin(ev, gap):
     return out
 
 
+SEMI = [0, 2, 4, 7, 9, 0, 2, 4, 7, 9]           # every colour has its own note (pentatonic: always pleasant)
+BASE = {0: 2300.0, 1: 1250.0, 2: 880.0, 3: 1900.0}
+
+
+def tick(kind, ci, hard, seed):
+    """a light ball bouncing off something heavy: one short, dry, hard 'tick' that dies in a few ms.
+    kind 0 wall, 1 pliers arm (metal), 2 gear, 3 ball against ball (glassy)."""
+    rng = np.random.default_rng(seed)
+    f = BASE[kind] * 2 ** ((SEMI[ci % 10] + (ci // 5)) / 12.0) * rng.uniform(0.985, 1.015)
+    n = int(SR * (0.045 if kind != 1 else 0.07))
+    t = np.arange(n) / SR
+    body = (np.sin(2 * np.pi * f * t) * np.exp(-t / (0.0045 if kind != 1 else 0.009))
+            + (0.55 if kind in (1, 2) else 0.3) * np.sin(2 * np.pi * f * 2.76 * t) * np.exp(-t / 0.0035)
+            + 0.25 * hard * np.sin(2 * np.pi * f * 5.4 * t) * np.exp(-t / 0.0018))
+    nz = rng.standard_normal(n)
+    nz = nz - np.convolve(nz, np.ones(6) / 6, mode="same")            # high-passed noise = the contact transient
+    body += nz * np.exp(-t / 0.0007) * (0.25 + 0.55 * hard)
+    body *= np.minimum(1, t / 0.0003)                                   # no click from the first sample
+    return body.astype(np.float32)
+
+
+def add_impacts(mix, a, rng):
+    """one sound for every single impact the simulation logged"""
+    bank = {}
+    for kind in range(4):
+        for ci in range(len(PALETTE)):
+            for hq in range(3):
+                bank[(kind, ci, hq)] = tick(kind, ci, hq / 2.0, kind * 1000 + ci * 10 + hq)
+    gain = {0: 0.115, 1: 0.135, 2: 0.135, 3: 0.085}
+    for t, kind, sp, x, c in a.hits:
+        for j in range(len(sp)):
+            v = float(sp[j])
+            hq = 0 if v < 90 else (1 if v < 280 else 2)
+            g = gain[kind] * (0.25 + 0.75 * min(1.0, v / 320.0) ** 0.7)
+            mix.add(t + 0.0083 * rng.random(), bank[(kind, int(c[j]), hq)], g, float(np.clip((x[j] - CX) / R * 0.8, -1, 1)))
+
+
 def build_audio(a, total):
     rng = np.random.default_rng(5)
     mix = audio.Mix(total + 1)
     ev = a.events
-    for (t, vn, x) in thin(ev["wall"], 0.07):
-        mix.add(t, click(rng.uniform(2200, 2600), seed=int(rng.integers(1e6))), 0.10 * min(1.5, vn / 160), (x - CX) / R * 0.7)
-    for (t, vn, x) in thin(ev["arm"], 0.07):
-        mix.add(t, click(rng.uniform(850, 1050), 0.05, int(rng.integers(1e6)), 0.6), 0.12 * min(1.5, vn / 160), (x - CX) / R * 0.7)
+    add_impacts(mix, a, rng)
     for k, g in enumerate(a.groups):
         if "burst" not in g:
             continue
@@ -795,16 +851,16 @@ def build_audio(a, total):
     for j in range(14):
         mix.add(te + 0.05 + 0.06 * j, click(rng.uniform(1500, 3500), 0.04, 900 + j), 0.12, rng.uniform(-0.8, 0.8))
     out = mix.buf[: int(SR * total)]
-    out = np.tanh(out * 1.4) / np.tanh(1.4)
+    out = np.tanh(out * 2.0) / np.tanh(2.0)
     fade = int(SR * 0.4)
     out[-fade:] *= np.linspace(1, 0, fade)[:, None]
-    out *= 0.52 / max(1e-6, np.abs(out).max())
+    out *= 0.45 / max(1e-6, np.abs(out).max())
     return out
 
 
 SEED = 9
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
-VIDEO_ID = "10_crusher_voll"
+VIDEO_ID = "11_crusher_sound"
 
 
 def main():
