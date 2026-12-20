@@ -1,10 +1,10 @@
 """Satisfying "crusher" arena.
 
-A gear sits in the middle of a circle.  Hook-shaped arms (half circles) hang on the gear and turn in
-opposite directions like scissors: when they meet they close into a ring, when they part again the
-ring becomes a shrinking lens.  A ball caught in there gets crushed - it bursts and several new balls
-of a fresh colour pop out.  1 -> 3 -> 12 -> ... until the circle is full; after that every crushed
-ball simply changes colour, so the arms paint swirling colour fields.
+A gear sits in the middle of a circle.  Two hook-shaped arms (half circles) hang on the gear and turn
+in opposite directions like scissors: they meet and close into a ring, then part again so the ring
+becomes a shrinking lens that pinches at the gear.  Balls caught there are pressed together, melt into
+one white-hot ball, burst into shards - and a cluster of new balls in a fresh colour pops out behind
+the arms.  1 -> 3 -> 12 -> ... until the circle is full; then every crush releases a colour wave.
 
     python3 arena.py --seeds N     # quick seed search (no render)
     python3 arena.py --stills      # preview frames
@@ -17,55 +17,50 @@ import audio
 
 W, H, FPS, SUB = 1080, 1920, 30, 4
 CX, CY, R = 540.0, 880.0, 410.0
-BR = 11.0                       # ball radius
-CAP = 1080                      # balls when the circle is "full"
-V0 = 110.0                      # floating speed
+BR = 17.5                       # ball radius (reference look: big, glossy)
+CAP = 420                       # balls when the circle is "full"
+V0 = 125.0                       # floating speed
 ARM_A = 0.40 * R                # radius of each hook (half circle through the pivot)
-ARM_TH = 18.0
-GEAR_R = 26.0
-OMEGA = 1.9                    # rad/s, each arm (opposite directions)
+ARM_TH = 22.0
+GEAR_R = 34.0
+OMEGA = 2.0                     # rad/s, each arm (opposite directions)
 DURATION = 46.0
-SPAWN_R = 1.35 * ARM_A
-PAINT_T = 1.6                   # full circle: how long a fresh colour keeps spreading to touching balls
-PAINT_P = 0.07
+CRUSH_T = 0.34                  # press + melt time before the burst
+PAINT_T = 1.3                   # full circle: how long a fresh colour keeps spreading
+PAINT_P = 0.05
 
-PALETTE = [(40, 110, 255), (255, 225, 0), (175, 60, 255), (0, 220, 120), (255, 45, 70), (0, 215, 230),
-           (255, 120, 0), (255, 60, 200), (140, 255, 40), (90, 70, 255)]
+PALETTE = [(25, 95, 255), (255, 228, 0), (150, 45, 255), (20, 215, 70), (245, 25, 45), (0, 205, 255),
+           (255, 140, 0), (255, 40, 185), (150, 240, 0), (0, 225, 175)]
 
 
 class Arena:
     def __init__(self, seed):
         self.rng = np.random.default_rng(seed)
-        cap = CAP + 60
+        cap = CAP + 80
         self.p = np.zeros((cap, 2)); self.v = np.zeros((cap, 2))
-        self.c = np.zeros(cap, int); self.born = np.zeros(cap); self.immune = np.zeros(cap)
-        self.squeeze = np.zeros(cap)
-        self.paint = np.zeros(cap)
+        self.c = np.zeros(cap, int); self.born = np.zeros(cap); self.paint = np.zeros(cap)
         self.n = 0
         self.t = 0.0
         self.colour_idx = 0
-        self.last_crush_t = -9.0
-        self.batch_t = -9.0
-        self.batch_pt = None
-        self.batch_new = True
-        self.batch_k = 0
-        self.fx = []                    # (t, x, y, rgb, kind)
+        self.groups = []                # crush groups (dicts), also used by the renderer
+        self.open_group = None
         self.events = {"wall": [], "arm": [], "crush": [], "spawn": []}
+        self.phase0 = self.rng.uniform(0, 2 * math.pi)
         a = self.rng.uniform(0, 2 * math.pi); d = self.rng.uniform(0.55, 0.8) * R
         self._add(CX + d * math.cos(a), CY + d * math.sin(a), 0, self.rng.uniform(0, 2 * math.pi))
-        self.phase0 = self.rng.uniform(0, 2 * math.pi)
+        self.born[0] = -1.0
 
     def _add(self, x, y, ci, ang, sp=V0):
         i = self.n
         self.p[i] = (x, y); self.v[i] = (sp * math.cos(ang), sp * math.sin(ang))
-        self.c[i] = ci; self.born[i] = self.t; self.immune[i] = self.t + 0.5; self.squeeze[i] = 0
-        self.paint[i] = self.t + PAINT_T if self.n >= CAP else 0.0
+        self.c[i] = ci; self.born[i] = self.t
+        self.paint[i] = self.t + PAINT_T if self.n >= CAP * 0.97 else 0.0
         self.n += 1
 
     def _remove(self, idx):
         keep = np.ones(self.n, bool); keep[idx] = False
         m = int(keep.sum())
-        for arr in (self.p, self.v, self.c, self.born, self.immune, self.squeeze, self.paint):
+        for arr in (self.p, self.v, self.c, self.born, self.paint):
             arr[:m] = arr[:self.n][keep]
         self.n = m
 
@@ -99,11 +94,9 @@ class Arena:
     def collide_obstacles(self):
         n = self.n
         P, V = self.p[:n], self.v[:n]
-        normals = []
         for cx, cy, b0, om in self.arms(self.t):
             px, py, nx, ny, pen = self._arm_contact(P, cx, cy, b0)
             m = pen > 0
-            normals.append((m, nx, ny, pen))
             if not m.any():
                 continue
             pp = np.where(m, pen, 0.0)
@@ -112,30 +105,21 @@ class Arena:
             rvx, rvy = V[:, 0] - sx, V[:, 1] - sy
             vn = rvx * nx + rvy * ny
             hit = m & (vn < 0)
-            f = np.where(hit, -1.8 * vn, 0.0)
+            f = np.where(hit, -1.7 * vn, 0.0)
             V[:, 0] += f * nx; V[:, 1] += f * ny
-            for i in np.nonzero(hit & (vn < -60))[0][:4]:
+            for i in np.nonzero(hit & (vn < -50))[0][:3]:
                 self.events["arm"].append((self.t, float(-vn[i]), float(P[i, 0])))
-        # gear
         dx, dy = P[:, 0] - CX, P[:, 1] - CY
         d = np.hypot(dx, dy) + 1e-9
         pen = BR + GEAR_R - d
         m = pen > 0
-        nx, ny = dx / d, dy / d
-        normals.append((m, nx, ny, pen))
         if m.any():
+            nx, ny = dx / d, dy / d
             pp = np.where(m, pen, 0.0)
             P[:, 0] += nx * pp; P[:, 1] += ny * pp
             vn = V[:, 0] * nx + V[:, 1] * ny
-            f = np.where(m & (vn < 0), -1.8 * vn, 0.0)
+            f = np.where(m & (vn < 0), -1.7 * vn, 0.0)
             V[:, 0] += f * nx; V[:, 1] += f * ny
-        # squeezed between two obstacles pushing in opposite directions?
-        sq = np.zeros(n, bool)
-        for i in range(len(normals)):
-            for j in range(i + 1, len(normals)):
-                mi, nxi, nyi, _ = normals[i]; mj, nxj, nyj, _ = normals[j]
-                sq |= mi & mj & (nxi * nxj + nyi * nyj < -0.25)
-        return sq
 
     # ------------------------------------------------------------ ball-ball
     def collide_balls(self):
@@ -185,7 +169,7 @@ class Arena:
             P[:, 0] += np.bincount(ia, nrm[:, 0] * pen, n) - np.bincount(ib, nrm[:, 0] * pen, n)
             P[:, 1] += np.bincount(ia, nrm[:, 1] * pen, n) - np.bincount(ib, nrm[:, 1] * pen, n)
         # colour wave (full circle only): freshly painted balls pass their colour to touching balls
-        if self.n >= CAP:
+        if self.n >= CAP * 0.97:
             pa, pb = self.paint[ia] > self.t, self.paint[ib] > self.t
             roll = self.rng.random(len(ia)) < PAINT_P
             for src, dst, ok in ((ia, ib, pa & ~pb), (ib, ia, pb & ~pa)):
@@ -215,64 +199,77 @@ class Arena:
             for i in np.nonzero(hit & (vn > 60))[0][:4]:
                 self.events["wall"].append((self.t, float(vn[i]), float(P[i, 0])))
 
-    # ----------------------------------------------------------------- crush
-    def crush(self, idx):
-        if self.t - self.last_crush_t > 0.6 or self.t - self.batch_t > (2.6 if self.n >= CAP else 1.2):   # a new closing -> a new colour
-            self.batch_t = self.t
-            self.batch_new = True
-            self.colour_idx = (self.colour_idx + 1 + int(self.rng.integers(0, 3))) % len(PALETTE)
-        self.last_crush_t = self.t
-        ci = self.colour_idx
-        full = self.n >= CAP
-        for i in idx:
-            x, y = self.p[i]
-            self.fx.append((self.t, float(x), float(y), PALETTE[self.c[i]], "small" if full else "burst"))
-            self.events["crush"].append((self.t, float(x), full))
-        pts = [tuple(self.p[i]) for i in idx]
-        self._remove(np.array(idx))
-        mult = 1 if full else (3 if self.colour_idx_first() else 4)
-        for (x, y) in pts:
-            # the new balls pop out just outside the arms' reach, in the crush direction
-            ux, uy = x - CX, y - CY
-            dd = math.hypot(ux, uy) + 1e-9
-            ux, uy = ux / dd, uy / dd
-            rr = SPAWN_R
-            arms = self.arms(self.t)
-            while rr < R - 2 * BR and any(math.hypot(CX + ux * rr - ax, CY + uy * rr - ay) < ARM_A + BR + ARM_TH / 2
-                                          for ax, ay, _, _ in arms):
-                rr += 4
-            bx, by = CX + ux * rr, CY + uy * rr
-            if full:                                  # whole batch grows one blob of the new colour
-                if self.batch_pt is None or self.batch_new:
-                    self.batch_pt = (bx, by); self.batch_new = False; self.batch_k = 0
-                self.batch_k += 1
-                rad = BR * 1.6 * math.sqrt(self.batch_k)
-                ang = self.rng.uniform(0, 2 * math.pi)
-                bx = self.batch_pt[0] + rad * math.cos(ang) * 0.5
-                by = self.batch_pt[1] + rad * math.sin(ang) * 0.5
-            for k in range(mult):
-                if self.n >= CAP + 50 or (k > 0 and self.n >= CAP):
-                    break
-                ang = self.rng.uniform(0, 2 * math.pi)
-                off = BR * 1.2 * (k > 0)
-                self._add(bx + off * math.cos(ang), by + off * math.sin(ang), ci,
-                          math.atan2(uy, ux) + self.rng.uniform(-0.45, 0.45), V0 * 1.2)
-                self.events["spawn"].append((self.t + 0.02 * k, ci, bx))
-            self.fx.append((self.t, bx, by, PALETTE[ci], "pop"))
+    def lens_axis(self, t):
+        (c1x, c1y, _, _), (c2x, c2y, _, _) = self.arms(t)
+        ux, uy = (c1x + c2x) / 2 - CX, (c1y + c2y) / 2 - CY
+        L = math.hypot(ux, uy) + 1e-9
+        return ux / L, uy / L, 2 * L                 # unit axis and |Q - P| (lens length)
 
-    def colour_idx_first(self):
-        return len(self.events["crush"]) <= 1
+    def pinch_point(self, t):
+        ux, uy, _ = self.lens_axis(t)
+        return CX + ux * (GEAR_R + BR * 0.95), CY + uy * (GEAR_R + BR * 0.95)
 
-    def lens_overflow(self):
-        """Balls trapped in the lens between the two arms that already touch both sides (pinched),
-        or that were pushed deep into an arm by the crowd."""
+    def pinched(self):
+        """Only balls trapped in the closing lens AND pressed into the corner at the gear get crushed."""
         (c1x, c1y, _, _), (c2x, c2y, _, _) = self.arms(self.t)
         n = self.n
         P = self.p[:n]
-        a = ARM_A - ARM_TH / 2
+        a = ARM_A - ARM_TH / 2 + BR * 0.35
         d1 = np.hypot(P[:, 0] - c1x, P[:, 1] - c1y); d2 = np.hypot(P[:, 0] - c2x, P[:, 1] - c2y)
-        pinch = (d1 < a) & (d2 < a) & (a - d1 < BR * 1.05) & (a - d2 < BR * 1.05)
-        return np.nonzero(pinch & (self.immune[:n] < self.t))[0]
+        inlens = (d1 < a) & (d2 < a)
+        if not inlens.any():
+            return np.zeros(0, int)
+        ux, uy, L = self.lens_axis(self.t)
+        dp = np.hypot(P[:, 0] - CX, P[:, 1] - CY)
+        corner = dp < GEAR_R + BR * 2.15
+        closing = L < GEAR_R + BR * 2.6                # lens nearly shut: whatever is left gets crushed
+        return np.nonzero(inlens & (corner | closing))[0]
+
+    # ----------------------------------------------------------------- crush
+    def crush(self, idx):
+        g = self.open_group
+        if g is None or self.t - g["t0"] > 0.22:
+            self.colour_idx = (self.colour_idx + 1 + int(self.rng.integers(0, 3))) % len(PALETTE)
+            g = dict(t0=self.t, release=self.t + CRUSH_T, members=[], new=self.colour_idx, done=False,
+                     first=len(self.groups) == 0)
+            self.groups.append(g)
+            self.open_group = g
+        for i in idx:
+            g["members"].append((self.t, float(self.p[i, 0]), float(self.p[i, 1]), int(self.c[i])))
+        self.events["crush"].append((self.t, float(self.p[idx[0], 0]), len(idx)))
+        self._remove(np.array(idx))
+
+    def release(self, g):
+        g["done"] = True
+        k = len(g["members"])
+        bx0, by0 = self.pinch_point(self.t)
+        g["burst"] = (bx0, by0)
+        ux, uy, _ = self.lens_axis(self.t)
+        # new balls come out "behind" the arms, on the far side of the lens
+        rr = min(2 * ARM_A + BR * 1.4, R - BR * 1.6)
+        bx, by = CX + ux * rr, CY + uy * rr
+        g["spawn"] = (bx, by)
+        want = 3 if g["first"] else 4 * k
+        cnt = max(k, min(want, CAP - self.n))
+        # tight hex cluster that blooms open
+        pts = [(0.0, 0.0)]
+        ring = 1
+        while len(pts) < cnt:
+            for j in range(6 * ring):
+                a = 2 * math.pi * j / (6 * ring)
+                pts.append((ring * math.cos(a), ring * math.sin(a)))
+            ring += 1
+        pts = pts[:cnt]
+        sp = BR * 1.45
+        for j, (ox, oy) in enumerate(pts):
+            x, y = bx + ox * sp, by + oy * sp
+            dd = math.hypot(x - CX, y - CY)
+            if dd > R - BR:
+                x, y = CX + (x - CX) * (R - BR) / dd, CY + (y - CY) * (R - BR) / dd
+            ang = math.atan2(uy + oy * 0.5, ux + ox * 0.5) + self.rng.uniform(-0.3, 0.3)
+            self._add(x, y, g["new"], ang, V0 * 1.1)
+            self.born[self.n - 1] = self.t + 0.012 * j
+            self.events["spawn"].append((self.t + 0.012 * j, g["new"], x))
 
     # ------------------------------------------------------------------ step
     def step(self, dt):
@@ -281,33 +278,28 @@ class Arena:
         self.p[:n] += self.v[:n] * dt
         self.walls()
         self.collide_balls()
-        sq = self.collide_obstacles()
-        n = self.n
-        self.squeeze[:n] = np.where(sq, self.squeeze[:n] + 1, np.maximum(0, self.squeeze[:n] - 1))
-        hit = np.nonzero((self.squeeze[:n] >= 3) & (self.immune[:n] < self.t))[0]
-        hit = np.union1d(hit, self.lens_overflow())
+        self.collide_obstacles()
+        hit = self.pinched()
         if len(hit):
-            if self.n >= CAP:                   # full circle: keep it a steady trickle, not a blizzard
-                if self.t - self.last_crush_t > 0.05:
-                    self.crush([int(i) for i in hit[:2]])
-            else:
-                self.crush([int(i) for i in hit[:16]])
+            self.crush([int(i) for i in hit[:20]])
+        for g in self.groups[-3:]:
+            if not g["done"] and self.t >= g["release"]:
+                self.release(g)
         n = self.n
         sp = np.hypot(self.v[:n, 0], self.v[:n, 1]) + 1e-9
-        target = V0 * max(0.12, 1 - (n / CAP) ** 3)      # a full circle settles into a slow, packed flow
+        target = V0 * max(0.15, 1 - (n / CAP) ** 3)
         k = 1 + 0.6 * dt * (target / sp - 1)
         self.v[:n] *= np.clip(k, 0.9, 1.1)[:, None]
-        over = sp > 700
+        over = sp > 600
         if over.any():
-            self.v[:n][over] *= (700 / sp[over])[:, None]
+            self.v[:n][over] *= (600 / sp[over])[:, None]
 
 
 def run(seed, record=False):
     a = Arena(seed)
     frames = []
     dt = 1 / FPS / SUB
-    nf = int(DURATION * FPS)
-    for fi in range(nf):
+    for fi in range(int(DURATION * FPS)):
         for _ in range(SUB):
             a.step(dt)
         if record:
@@ -316,10 +308,10 @@ def run(seed, record=False):
 
 
 def summary(a):
-    cr = a.events["crush"]
-    first = cr[0][0] if cr else None
-    full_t = next((t for t, x, f in cr if f), None)
-    return dict(first=first, crushes=len(cr), full_t=full_t, n=a.n)
+    gs = a.groups
+    full_t = next((g["t0"] for g in gs if g.get("done") and len(g["members"]) and a.n >= CAP * 0.97), None)
+    return dict(first=round(gs[0]["t0"], 1) if gs else None, groups=len(gs), n=a.n,
+                g_times=[round(g["t0"], 1) for g in gs[:10]], sizes=[len(g["members"]) for g in gs[:10]])
 
 
 # ============================================================================ render
@@ -327,9 +319,8 @@ def mul(c, a):
     return tuple(max(0, min(255, int(v * a))) for v in c)
 
 
-def mix_c(c, a):
-    """colour fading toward white-hot -> colour, never darker than mid"""
-    return tuple(int(v * (0.5 + 0.5 * a)) for v in c)
+def mixw(c, w):
+    return tuple(int(v + (255 - v) * w) for v in c)
 
 
 def ease_out(x):
@@ -337,58 +328,75 @@ def ease_out(x):
     return 1 - (1 - x) ** 3
 
 
+def ease_in(x):
+    x = max(0.0, min(1.0, x))
+    return x * x
+
+
 _spr = {}
 
 
-def sprite(ci, size):
-    key = (ci, size)
+def ball_rgba(rgb, S=200):
+    y, x = np.mgrid[0:S, 0:S]
+    nx, ny = (x - S / 2 + 0.5) / (S / 2), (y - S / 2 + 0.5) / (S / 2)
+    rr = np.hypot(nx, ny)
+    col = np.array(rgb, float)
+    # saturated body, lighter toward the upper left, deeper toward the lower right
+    lit = np.clip(1.0 - 0.38 * np.hypot(nx + 0.35, ny + 0.4), 0, 1)
+    body = col[None, None] * (0.62 + 0.5 * lit)[..., None]
+    body = np.minimum(body, 255)
+    # dark rim
+    rim = np.clip((rr - 0.80) / 0.2, 0, 1) ** 1.4
+    body = body * (1 - 0.55 * rim[..., None])
+    # soft bounce light lower right
+    bl = np.exp(-((nx - 0.38) ** 2 + (ny - 0.45) ** 2) / 0.06) * 0.25
+    body = body + (255 - body) * bl[..., None] * 0.6
+    # glint upper left
+    gl = np.clip(1 - np.hypot((nx + 0.36) / 0.30, (ny + 0.42) / 0.20), 0, 1) ** 0.8
+    body = body + (255 - body) * gl[..., None] * 0.92
+    alpha = np.clip((1 - rr) * (S / 2) / 1.6, 0, 1)
+    return Image.fromarray(np.dstack([np.clip(body, 0, 255), alpha * 255]).astype(np.uint8), "RGBA")
+
+
+def sprite(rgb, size):
+    key = (rgb, size)
     if key not in _spr:
-        base = _spr.get((ci, 0))
+        base = _spr.get((rgb, 0))
         if base is None:
-            S = 160
-            y, x = np.mgrid[0:S, 0:S]
-            nx, ny = (x - S / 2 + 0.5) / (S / 2), (y - S / 2 + 0.5) / (S / 2)
-            rr = np.hypot(nx, ny)
-            nz = np.sqrt(np.clip(1 - rr ** 2, 0, 1))
-            lam = np.clip(-0.45 * nx - 0.6 * ny + 0.66 * nz, 0, 1)
-            col = np.array(PALETTE[ci], float)
-            rgb = col[None, None] * (0.35 + 0.8 * lam)[..., None]
-            spec = np.clip((-0.4 * nx - 0.62 * ny + 0.68 * nz - 0.88) / 0.12, 0, 1) ** 1.5
-            rgb = rgb + 255 * 0.75 * spec[..., None]
-            rim = np.clip((rr - 0.8) / 0.2, 0, 1)
-            rgb = rgb * (1 - 0.45 * rim[..., None])
-            alpha = np.clip((1 - rr) * (S / 2) / 1.5, 0, 1)
-            base = Image.fromarray(np.dstack([np.clip(rgb, 0, 255), alpha * 255]).astype(np.uint8), "RGBA")
-            _spr[(ci, 0)] = base
+            base = ball_rgba(rgb)
+            _spr[(rgb, 0)] = base
         sp = base.resize((size, size), Image.LANCZOS)
         _spr[key] = (sp.convert("RGB"), sp.getchannel("A"))
     return _spr[key]
 
 
-ARM_COL, ARM_DARK, ARM_HI = (128, 128, 136), (72, 72, 80), (175, 175, 184)
+ARM_COL, ARM_DARK, ARM_HI = (168, 168, 174), (96, 96, 104), (200, 200, 206)
 
 
 class Renderer:
     def __init__(self, arena, frames):
         self.a, self.frames = arena, frames
-        self.fx = arena.fx
         img = Image.new("RGB", (W, H), (0, 0, 0))
         d = ImageDraw.Draw(img)
-        d.ellipse((CX - R - 3, CY - R - 3, CX + R + 3, CY + R + 3), outline=(245, 245, 250), width=4)
+        d.ellipse((CX - R - 3, CY - R - 3, CX + R + 3, CY + R + 3), outline=(248, 248, 252), width=4)
         self.base = img
         rng = np.random.default_rng(3)
-        self.spark_dirs = rng.uniform(0, 2 * np.pi, (64, 14))
-        self.spark_sp = rng.uniform(120, 420, (64, 14))
+        for g in arena.groups:                         # shards for each burst
+            m = 22 + 7 * min(10, len(g["members"]))
+            g["sh"] = dict(ang=rng.uniform(0, 2 * np.pi, m), sp=rng.uniform(70, 330, m) * (0.8 + 0.1 * min(6, len(g["members"]))),
+                           size=rng.uniform(3.0, 7.5, m), rot=rng.uniform(0, 2 * np.pi, m), spin=rng.uniform(-14, 14, m),
+                           life=rng.uniform(0.45, 0.95, m), white=rng.random(m) < 0.25,
+                           col=[g["members"][int(rng.integers(len(g["members"])))][3] for _ in range(m)])
 
     def _arm(self, d, cx, cy, b0, layer):
         bb = (cx - ARM_A - ARM_TH / 2, cy - ARM_A - ARM_TH / 2, cx + ARM_A + ARM_TH / 2, cy + ARM_A + ARM_TH / 2)
         a0, a1 = math.degrees(b0), math.degrees(b0 + math.pi)
         ends = [(cx + ARM_A * math.cos(b), cy + ARM_A * math.sin(b)) for b in (b0, b0 + math.pi)]
         if layer == 0:
-            bb2 = (bb[0] - 2, bb[1] - 2, bb[2] + 2, bb[3] + 2)
-            d.arc(bb2, a0, a1, fill=ARM_DARK, width=int(ARM_TH + 4))
+            bb2 = (bb[0] - 2.5, bb[1] - 2.5, bb[2] + 2.5, bb[3] + 2.5)
+            d.arc(bb2, a0, a1, fill=ARM_DARK, width=int(ARM_TH + 5))
             for ex, ey in ends:
-                r = ARM_TH / 2 + 2
+                r = ARM_TH / 2 + 2.5
                 d.ellipse((ex - r, ey - r, ex + r, ey + r), fill=ARM_DARK)
         else:
             d.arc(bb, a0, a1, fill=ARM_COL, width=int(ARM_TH))
@@ -396,80 +404,110 @@ class Renderer:
                 r = ARM_TH / 2
                 d.ellipse((ex - r, ey - r, ex + r, ey + r), fill=ARM_COL)
             d.arc((bb[0] + 4, bb[1] + 4, bb[2] - 4, bb[3] - 4), a0 + 3, a1 - 3, fill=ARM_HI, width=3)
-            for k in range(1, 12):                      # rivets
+            for k in range(1, 12):
                 b = b0 + math.pi * k / 12
                 x, y = cx + ARM_A * math.cos(b), cy + ARM_A * math.sin(b)
-                d.ellipse((x - 1.8, y - 1.8, x + 1.8, y + 1.8), fill=ARM_DARK)
+                d.ellipse((x - 2, y - 2, x + 2, y + 2), fill=ARM_DARK)
 
     def _gear(self, d, ang):
         pts = []
-        teeth = 12
+        teeth = 14
         for j in range(teeth * 2):
-            r = GEAR_R + 6 if j % 2 == 0 else GEAR_R - 1
-            for da in (-0.32, 0.32):
+            r = GEAR_R + 7 if j % 2 == 0 else GEAR_R - 1
+            for da in (-0.3, 0.3):
                 b = ang + (j + da) * math.pi / teeth
                 pts.append((CX + r * math.cos(b), CY + r * math.sin(b)))
-        d.polygon(pts, fill=(205, 205, 212), outline=(120, 120, 128))
-        d.ellipse((CX - 13, CY - 13, CX + 13, CY + 13), fill=(150, 150, 158), outline=(95, 95, 104), width=3)
-        d.ellipse((CX - 5, CY - 5, CX + 5, CY + 5), fill=(70, 70, 78))
+        d.polygon(pts, fill=(232, 232, 236), outline=(140, 140, 148))
+        for j in range(6):
+            b = ang + j * math.pi / 3
+            x, y = CX + GEAR_R * 0.6 * math.cos(b), CY + GEAR_R * 0.6 * math.sin(b)
+            d.ellipse((x - 4.5, y - 4.5, x + 4.5, y + 4.5), fill=(70, 70, 78))
+        d.ellipse((CX - 11, CY - 11, CX + 11, CY + 11), fill=(150, 150, 158), outline=(90, 90, 98), width=3)
+        d.ellipse((CX - 4, CY - 4, CX + 4, CY + 4), fill=(60, 60, 68))
 
     def render(self, fi):
         pos, cols, born, t = self.frames[fi]
         img = self.base.copy()
         d = ImageDraw.Draw(img)
         glow = Image.new("RGB", (W // 2, H // 2))
-        g = ImageDraw.Draw(glow)
-        arms = self.a.arms(t)
+        g_ = ImageDraw.Draw(glow)
         size0 = int(2 * BR + 1)
         for (x, y), ci, b in zip(pos, cols, born):
             age = t - b
+            if age < 0:
+                continue
             size = size0
-            if age < 0.25:
-                s = ease_out(age / 0.16) * (1 + 0.25 * math.sin(math.pi * min(1, age / 0.25)))
-                size = max(3, int(size0 * s))
-            rgb, m = sprite(int(ci), size)
+            if age < 0.3:                                    # elastic pop-in
+                s = 1 - math.exp(-age / 0.05) * math.cos(age * 22)
+                size = max(4, int(size0 * min(1.18, s)))
+            rgb, m = sprite(PALETTE[int(ci)], size)
             img.paste(rgb, (int(x - size / 2), int(y - size / 2)), m)
         for layer in (0, 1):
-            for cx, cy, b0, om in arms:
+            for cx, cy, b0, om in self.a.arms(t):
                 self._arm(d, cx, cy, b0, layer)
-        self._gear(d, OMEGA * t * 0.7)
-        # crush effects
-        for k, (t0, x, y, rgb, kind) in enumerate(self.fx):
-            age = t - t0
-            if age < 0 or age > 0.7:
+        self._gear(d, OMEGA * t * 0.8)
+        # balls being crushed: pressed together into the gear corner, melting white-hot
+        for g in self.a.groups:
+            if not (g["t0"] <= t < g["release"] + 0.9):
                 continue
-            if kind == "small":
-                if age < 0.3:
-                    rad = 6 + 26 * ease_out(age / 0.3)
-                    a = 1 - age / 0.3
-                    g.ellipse(((x - rad) / 2, (y - rad) / 2, (x + rad) / 2, (y + rad) / 2), outline=mul(rgb, a * 0.8), width=2)
-                continue
-            if kind == "burst":
-                for ring in range(3):
-                    ra = age - ring * 0.07
-                    if ra <= 0 or ra > 0.45:
+            px, py = self.a.pinch_point(min(t, g["release"]))
+            if t < g["release"]:
+                k = (t - g["t0"]) / CRUSH_T
+                for (tm, x0, y0, oc) in g["members"]:
+                    if t < tm:
                         continue
-                    rad = 8 + 55 * ease_out(ra / 0.45)
-                    a = 1 - ra / 0.45
-                    g.ellipse(((x - rad) / 2, (y - rad) / 2, (x + rad) / 2, (y + rad) / 2), outline=mul(rgb, a), width=4)
-                if age < 0.55:
-                    dirs, sps = self.spark_dirs[k % 64], self.spark_sp[k % 64]
-                    dist = sps * (1 - math.exp(-age / 0.15)) * 0.15
-                    a = 1 - age / 0.55
-                    for dd, ds in zip(dirs, dist):
-                        sx, sy = x + ds * math.cos(dd), y + ds * math.sin(dd)
-                        g.ellipse((sx / 2 - 1.5, sy / 2 - 1.5, sx / 2 + 1.5, sy / 2 + 1.5), fill=mul(rgb, a))
-                        d.ellipse((sx - 1.5, sy - 1.5, sx + 1.5, sy + 1.5), fill=mix_c(rgb, a))
-                if age < 0.15:
-                    rad = 30 * (1 - age / 0.15) + 10
-                    g.ellipse(((x - rad) / 2, (y - rad) / 2, (x + rad) / 2, (y + rad) / 2), fill=mul(rgb, 0.45 * (1 - age / 0.15)))
-            elif kind == "pop" and age < 0.3:
-                rad = 14 + 40 * ease_out(age / 0.3)
-                a = 1 - age / 0.3
-                g.ellipse(((x - rad) / 2, (y - rad) / 2, (x + rad) / 2, (y + rad) / 2), outline=mul(rgb, a), width=3)
-        glow = glow.filter(ImageFilter.GaussianBlur(6)).resize((W, H), Image.BILINEAR)
+                    u = ease_out((t - tm) / max(0.05, g["release"] - tm))
+                    x, y = x0 + (px - x0) * u, y0 + (py - y0) * u
+                    w = ease_in(u) ** 1.3
+                    sz = int(size0 * (1 + 0.18 * w + 0.04 * math.sin(t * 60) * w))
+                    rgb, m = sprite(mixw(PALETTE[oc], w * 0.85), sz)
+                    img.paste(rgb, (int(x - sz / 2), int(y - sz / 2)), m)
+                    rad = BR * (1.2 + 1.4 * w)
+                    g_.ellipse(((x - rad) / 2, (y - rad) / 2, (x + rad) / 2, (y + rad) / 2), fill=mul(mixw(PALETTE[oc], 0.4), 0.7 * w))
+                oc = g["members"][0][3]
+                for j in range(3):                            # pressure ripples
+                    rk = (k * 1.6 - j * 0.35)
+                    if 0 < rk < 1:
+                        rad = BR * (1.2 + 2.6 * rk)
+                        a = (1 - rk) * 0.55
+                        g_.ellipse(((px - rad) / 2, (py - rad) / 2, (px + rad) / 2, (py + rad) / 2), outline=mul(mixw(PALETTE[oc], 0.3), a), width=2)
+            else:
+                age = t - g["release"]
+                bx, by = g["burst"]
+                if age < 0.12:                                # white flash
+                    rad = BR * (1.4 + 2.5 * age / 0.12)
+                    a = 1 - age / 0.12
+                    g_.ellipse(((bx - rad) / 2, (by - rad) / 2, (bx + rad) / 2, (by + rad) / 2), fill=mul((255, 255, 240), a))
+                    r2 = BR * 1.3 * a
+                    d.ellipse((bx - r2, by - r2, bx + r2, by + r2), fill=(255, 255, 245))
+                for j in range(2):                            # shock rings
+                    ra = age - j * 0.08
+                    if 0 < ra < 0.4:
+                        rad = BR + 110 * ease_out(ra / 0.4)
+                        a = (1 - ra / 0.4) * 0.8
+                        oc = PALETTE[g["members"][0][3]]
+                        g_.ellipse(((bx - rad) / 2, (by - rad) / 2, (bx + rad) / 2, (by + rad) / 2), outline=mul(oc, a), width=3)
+                sh = g["sh"]
+                for j in range(len(sh["ang"])):               # shards
+                    life = sh["life"][j]
+                    if age > life:
+                        continue
+                    dist = sh["sp"][j] * 0.28 * (1 - math.exp(-age / 0.2))
+                    x = bx + dist * math.cos(sh["ang"][j]); y = by + dist * math.sin(sh["ang"][j])
+                    a = (1 - age / life) ** 0.7
+                    s = sh["size"][j] * (0.6 + 0.4 * a)
+                    rot = sh["rot"][j] + sh["spin"][j] * age
+                    tri = [(x + s * math.cos(rot + q * 2.1), y + s * math.sin(rot + q * 2.1)) for q in range(3)]
+                    col = (255, 255, 235) if sh["white"][j] else mixw(PALETTE[sh["col"][j]], 0.15)
+                    d.polygon(tri, fill=mul(col, 0.35 + 0.65 * a))
+                    g_.ellipse(((x - s) / 2, (y - s) / 2, (x + s) / 2, (y + s) / 2), fill=mul(col, 0.6 * a))
+                if age < 0.35 and "spawn" in g:              # birth glow where the new balls come out
+                    sx, sy = g["spawn"]
+                    rad = BR * (1.5 + 3 * ease_out(age / 0.35))
+                    a = 1 - age / 0.35
+                    g_.ellipse(((sx - rad) / 2, (sy - rad) / 2, (sx + rad) / 2, (sy + rad) / 2), fill=mul(PALETTE[g["new"]], 0.5 * a))
+        glow = glow.filter(ImageFilter.GaussianBlur(7)).resize((W, H), Image.BILINEAR)
         img = ImageChops.add(img, glow)
-        # loop-friendly fade at the very end
         tail = DURATION - t
         if tail < 0.5:
             img = Image.blend(Image.new("RGB", (W, H)), img, max(0.0, tail / 0.5))
@@ -530,35 +568,40 @@ def build_audio(a, total):
     mix = audio.Mix(total + 1)
     ev = a.events
     for (t, vn, x) in thin(ev["wall"], 0.07):
-        mix.add(t, click(rng.uniform(2300, 2700), seed=int(rng.integers(1e6))), 0.10 * min(1.5, vn / 200), (x - CX) / R * 0.7)
-    for (t, vn, x) in thin(ev["arm"], 0.06):
-        mix.add(t, click(rng.uniform(900, 1100), 0.05, int(rng.integers(1e6)), 0.6), 0.12 * min(1.5, vn / 200), (x - CX) / R * 0.7)
-    growth = [e for e in ev["crush"] if not e[2]]
-    full = [e for e in ev["crush"] if e[2]]
-    for k, (t, x, _) in enumerate(thin(growth, 0.22)):
-        mix.add(t, crunch(0.3, k), 0.5, (x - CX) / R * 0.6)
-    for k, (t, x, _) in enumerate(thin(full, 0.16)):
-        mix.add(t, crunch(0.14, 100 + k), 0.16, (x - CX) / R * 0.6)
-    for (t, ci, x) in thin(ev["spawn"], 0.04):
-        mix.add(t + 0.03, pop(700 + 90 * ci), 0.16, (x - CX) / R * 0.6)
+        mix.add(t, click(rng.uniform(2200, 2600), seed=int(rng.integers(1e6))), 0.10 * min(1.5, vn / 160), (x - CX) / R * 0.7)
+    for (t, vn, x) in thin(ev["arm"], 0.07):
+        mix.add(t, click(rng.uniform(850, 1050), 0.05, int(rng.integers(1e6)), 0.6), 0.12 * min(1.5, vn / 160), (x - CX) / R * 0.7)
+    for k, g in enumerate(a.groups):
+        if "burst" not in g:
+            continue
+        m = len(g["members"])
+        x = g["burst"][0]
+        # pressure: a short rising squeak while the balls are pressed together
+        n = int(SR * CRUSH_T)
+        tt = np.arange(n) / SR
+        f = 300 * (1 + 2.5 * (tt / CRUSH_T) ** 2)
+        sq = np.sin(2 * np.pi * np.cumsum(f) / SR) * (tt / CRUSH_T) ** 2 * 0.25
+        mix.add(g["t0"], sq.astype(np.float32), 0.10 + 0.02 * min(m, 5), (x - CX) / R * 0.5)
+        mix.add(g["release"], crunch(0.34, k), 0.42 + 0.05 * min(m, 6), (x - CX) / R * 0.5)
+    for (t, ci, x) in thin(ev["spawn"], 0.03):
+        mix.add(t + 0.02, pop(650 + 70 * ci), 0.14, (x - CX) / R * 0.6)
     out = mix.buf[: int(SR * total)]
     out = np.tanh(out * 1.4) / np.tanh(1.4)
     fade = int(SR * 0.4)
     out[-fade:] *= np.linspace(1, 0, fade)[:, None]
-    out *= 0.70 / max(1e-6, np.abs(out).max())
+    out *= 0.52 / max(1e-6, np.abs(out).max())
     return out
 
 
-SEED = 0
+SEED = 9
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
-VIDEO_ID = "06_crusher"
+VIDEO_ID = "07_crusher_v2"
 
 
 def main():
     if "--seeds" in sys.argv:
         from multiprocessing import Pool
         k = int(sys.argv[sys.argv.index("--seeds") + 1])
-        global DURATION
         with Pool(4) as p:
             for s, r in p.imap(_ev, range(k)):
                 print(s, r, flush=True)
@@ -570,8 +613,9 @@ def main():
     r = Renderer(a, frames)
     n = len(frames)
     if "--stills" in sys.argv:
-        for name, v in (("a", 1.0), ("b", 5.0), ("c", 10.0), ("d", 16.0), ("e", 22.0), ("f", 30.0), ("g", 40.0)):
-            Image.frombytes("RGB", (W, H), r.render(min(n - 1, int(v * FPS)))).save(f"{OUT}/still_{name}.png")
+        times = [float(x) for x in sys.argv[sys.argv.index("--stills") + 1].split(",")] if len(sys.argv) > sys.argv.index("--stills") + 1 else [1, 5, 10, 16, 22, 30, 40]
+        for j, v in enumerate(times):
+            Image.frombytes("RGB", (W, H), r.render(min(n - 1, int(v * FPS)))).save(f"{OUT}/still_{j}.png")
         return
     total = n / FPS
     wav = f"{OUT}/{VIDEO_ID}.wav"
