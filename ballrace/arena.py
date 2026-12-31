@@ -18,12 +18,12 @@ import audio
 W, H, FPS, SUB = 1080, 1920, 30, 4
 CX, CY, R = 540.0, 880.0, 410.0
 BR = 18.0                       # ball radius (reference look: big, glossy)
-HARD_CAP = 760                  # beyond this the circle is simply jammed solid
+HARD_CAP = 1100                  # beyond this the circle is simply jammed solid
 MAXPUSH = 2.0                   # max px a ball is pushed by its neighbours per iteration
-FORCE_MAX = 9999                   # really-squeezed balls that must go this very step
+FORCE_MAX = 10                   # really-squeezed balls that must go this very step
 MAX_GROUP = 8                   # balls the press can take in one stroke
 FULL_N = 380                    # this many balls = brim-full: pressure builds, 4 s later it bursts
-CAP = 760                       # balls when the circle is "full"
+CAP = 700                       # balls when the circle is "full"
 V0 = 150.0                       # floating speed
 ARM_A = 0.36 * R                # radius of each hook (half circle through the pivot)
 ARM_TH = 22.0
@@ -33,9 +33,9 @@ OMEGA = 2.4                     # rad/s, each arm (opposite directions)
 
 
 CRUSH_T = 0.34                  # press + melt time before the burst
-N0 = 22                          # balls at the start
+N0 = 1                          # balls at the start
 SOFT = 0.93                     # balls may overlap: they only push each other once closer than 80 % of a diameter
-COVER_FULL = 0.84               # share of the circle that must be covered before it counts as brim-full
+COVER_FULL = 0.93               # share of the circle that must be covered before it counts as brim-full
 PRESS = 2.6                     # seconds of over-full pressure before everything bursts (machine keeps running)
 PAINT_T = 1.3                   # full circle: how long a fresh colour keeps spreading
 PAINT_P = 0.05
@@ -71,8 +71,8 @@ class Arena:
         self.nh = []
         self.hits = []                  # every single impact: (t, kind, speed[], x[], colour[])
         self.phase0 = self.rng.uniform(0, 2 * math.pi)
-        a = self.rng.uniform(0, 2 * math.pi); d = self.rng.uniform(0.55, 0.8) * R
-        self._add(CX + d * math.cos(a), CY + d * math.sin(a), 0, self.rng.uniform(0, 2 * math.pi))
+        ux0, uy0, _ = self.lens_axis(0.0)
+        self._add(CX + ux0 * 105, CY + uy0 * 105, 0, self.rng.uniform(0, 2 * math.pi), 70.0)
         self.born[0] = -1.0
         ux, uy, _ = self.lens_axis(0.0)
         for k in range(1, N0):                       # many balls drifting around from the very first frame, some right in the pliers' mouth
@@ -258,7 +258,7 @@ class Arena:
         ia, ib = np.concatenate(ia_l), np.concatenate(ib_l)
         d = P[ia] - P[ib]
         dist = np.hypot(d[:, 0], d[:, 1]) + 1e-9
-        SD = 2 * BR * (1.0 - 0.34 * min(1.0, max(0.0, (n - 130) / 260.0)))     # crowded: balls may squash into each other
+        SD = 2 * BR * (1.0 - (0.0 if self.explode_at is None else 0.24 * min(1.0, (self.t - (self.explode_at - PRESS)) / (PRESS * 0.7))))     # crowded: balls may squash into each other
         m = dist < SD
         if not m.any():
             return
@@ -356,6 +356,7 @@ class Arena:
         inlens = (d1 < a) & (d2 < a)
         if not inlens.any() and not self.resid.any():
             self.sq_hit = np.zeros(0, int)
+            self.nres = 0
             return np.zeros(0, int)
         ux, uy, L = self.lens_axis(self.t)
         dp = np.hypot(P[:, 0] - CX, P[:, 1] - CY)
@@ -365,6 +366,8 @@ class Arena:
         if len(self.resid) == n:
             sq = self.resid.copy()
         self.sq_hit = np.nonzero(sq)[0]
+        if len(self.resid) == n:
+            self.nres = int(sq.sum())
         return np.nonzero((inlens & (corner | closing)) | sq)[0]
 
     # ----------------------------------------------------------------- crush
@@ -394,7 +397,7 @@ class Arena:
         g["burst"] = self.pinch_point(self.t)
         k = len(g["members"])
         # every crush multiplies: k balls go in, 2-4x as many come out - the circle can only grow
-        mult = 2.3 if self.n < 90 else (1.8 if self.n < 150 else (1.45 if self.n < 260 else 1.3))
+        mult = 4.2 if self.n < 12 else (3.0 if self.n < 50 else (2.2 if self.n < 120 else (1.7 if self.n < 260 else 1.4)))
         pending = sum(max(0, h.get("emit_left", 0)) for h in self.groups)
         room = max(0, HARD_CAP - self.n - pending - k)
         # never fewer out than in: k come back for sure, the multiplier on top only while there is room
@@ -432,7 +435,7 @@ class Arena:
             if self.n >= len(self.p) - 2:
                 g["emit_left"] = 0
                 continue
-            burst = int(min(4, 1 + g["emit_left"] // 30))          # a big crush floods out faster (balls may overlap)
+            burst = int(min(12, 1 + g["emit_left"] // 10))          # a big crush floods out faster (balls may overlap)
             for _ in range(min(burst, g["emit_left"])):
                 if self.n >= len(self.p) - 2:
                     g["emit_left"] = 0
@@ -450,7 +453,9 @@ class Arena:
     def step(self, dt):
         self.t += dt
         n = self.n
-        r = 1.0 - 0.12 * min(1.0, n / CAP)                                   # the machine runs on to the very end
+        nres = getattr(self, "nres", 0)
+        self.press = getattr(self, "press", 0.0) * 0.9 + 0.1 * min(1.0, nres / 4.0)
+        r = 0.0 if nres > FORCE_MAX // 2 else 1.0 - 0.88 * self.press                                          # a jam slows the pliers right down: no wipes, the pack just compresses
         self.rate = r
         self.th_t.append(self.t); self.th_v.append(self.th_v[-1] + r * dt)
         self.nstep = getattr(self, "nstep", 0) + 1
@@ -474,8 +479,11 @@ class Arena:
         self.clamp()
         hit = self.pinched()
         if len(self.sq_hit):                                # really squeezed: it cannot hold, it goes now
+            self.nres = max(0, len(self.sq_hit) - FORCE_MAX)          # what the press could not take this step
             self.crush([int(i) for i in self.sq_hit][:FORCE_MAX], force=True)
+            nr_keep = self.nres
             hit = self.pinched()                            # indices moved - look again
+            self.nres = nr_keep
         if len(hit):
             dp = np.hypot(self.p[hit, 0] - CX, self.p[hit, 1] - CY)
             self.crush([int(i) for i in hit[np.argsort(dp)][:MAX_GROUP]])
@@ -936,15 +944,18 @@ def drop(f, tau, hard=0.5):
     t = np.arange(n) / SR
     fi = f * (1 + 0.035 * np.exp(-t / 0.03))
     ph = 2 * np.pi * np.cumsum(fi) / SR
-    x = np.sin(ph) + 0.30 * hard * np.sin(2 * ph) * np.exp(-t / (tau * 0.5)) + 0.05 * np.sin(3 * ph) * np.exp(-t / (tau * 0.25))
+    x = np.sin(ph) + 0.42 * hard * np.sin(2 * ph) * np.exp(-t / (tau * 0.5)) + 0.05 * np.sin(3 * ph) * np.exp(-t / (tau * 0.25))
     x *= (1 - np.exp(-t / 0.0018)) * np.exp(-t / tau)
-    return lowpass(x.astype(np.float32), 4200.0)
+    nz = np.random.default_rng(int(f * 10)).standard_normal(n)
+    nz = nz - np.convolve(nz, np.ones(5) / 5, mode="same")                 # a hint of air / contact: crisp, not clicky
+    x = x + nz * np.exp(-t / 0.0012) * (1 - np.exp(-t / 0.0004)) * 0.10
+    return lowpass(x.astype(np.float32), 7500.0)
 
 
 def add_taps(mix, a, rng):
     """one soft tap for the impacts - but never a wall of them: the loudest few per 60 ms are kept"""
     bank = {}
-    base = {0: 220.0, 1: 330.0, 2: 294.0, 3: 494.0}          # wall / arm / gear / ball-on-ball
+    base = {0: 310.0, 1: 440.0, 2: 392.0, 3: 660.0}          # wall / arm / gear / ball-on-ball
     tau = {0: 0.055, 1: 0.075, 2: 0.06, 3: 0.04}
     wk = {0: 1.0, 1: 1.25, 2: 1.0, 3: 0.55}
     nt = np.array([h[0] for h in a.nh]); nn = np.array([h[1] for h in a.nh])
@@ -1026,16 +1037,16 @@ def build_audio(a, total):
         mix.add(te + 0.06 + 0.09 * j, plip(rng.uniform(300, 700), 0.14), 0.12, rng.uniform(-0.7, 0.7))
     out = mix.buf[: int(SR * total)]
     out = np.tanh(out * 1.15) / np.tanh(1.15)
-    out = np.stack([lowpass(out[:, 0].copy(), 6000.0), lowpass(out[:, 1].copy(), 6000.0)], 1)
+    out = np.stack([lowpass(out[:, 0].copy(), 9500.0), lowpass(out[:, 1].copy(), 9500.0)], 1)
     fade = int(SR * 0.5)
     out[-fade:] *= np.linspace(1, 0, fade)[:, None]
     out *= 0.34 / max(1e-6, np.abs(out).max())
     return out
 
 
-SEED = 3
+SEED = 5
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
-VIDEO_ID = "15_calm_asmr"
+VIDEO_ID = "16_full"
 
 
 def main():
