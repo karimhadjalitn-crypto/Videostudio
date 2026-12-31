@@ -944,18 +944,17 @@ def drop(f, tau, hard=0.5):
     t = np.arange(n) / SR
     fi = f * (1 + 0.035 * np.exp(-t / 0.03))
     ph = 2 * np.pi * np.cumsum(fi) / SR
-    x = np.sin(ph) + 0.42 * hard * np.sin(2 * ph) * np.exp(-t / (tau * 0.5)) + 0.05 * np.sin(3 * ph) * np.exp(-t / (tau * 0.25))
+    x = np.sin(ph) + 0.30 * hard * np.sin(2 * ph) * np.exp(-t / (tau * 0.5)) + 0.05 * np.sin(3 * ph) * np.exp(-t / (tau * 0.25))
     x *= (1 - np.exp(-t / 0.0018)) * np.exp(-t / tau)
     nz = np.random.default_rng(int(f * 10)).standard_normal(n)
     nz = nz - np.convolve(nz, np.ones(5) / 5, mode="same")                 # a hint of air / contact: crisp, not clicky
-    x = x + nz * np.exp(-t / 0.0012) * (1 - np.exp(-t / 0.0004)) * 0.10
-    return lowpass(x.astype(np.float32), 7500.0)
+    return lowpass(x.astype(np.float32), 3600.0)
 
 
 def add_taps(mix, a, rng):
     """one soft tap for the impacts - but never a wall of them: the loudest few per 60 ms are kept"""
     bank = {}
-    base = {0: 310.0, 1: 440.0, 2: 392.0, 3: 660.0}          # wall / arm / gear / ball-on-ball
+    base = {0: 196.0, 1: 262.0, 2: 233.0, 3: 294.0}          # wall / arm / gear / ball-on-ball
     tau = {0: 0.055, 1: 0.075, 2: 0.06, 3: 0.04}
     wk = {0: 1.0, 1: 1.25, 2: 1.0, 3: 0.55}
     nt = np.array([h[0] for h in a.nh]); nn = np.array([h[1] for h in a.nh])
@@ -1013,14 +1012,12 @@ def build_audio(a, total):
         x = g["burst"][0]
         pan = (x - CX) / R * 0.5
         mix.add(g["release"], bwomp(0.34, 150 + 5 * min(m, 8), 62), 0.50 + 0.03 * min(m, 6), pan)
-        mix.add(g["release"] + 0.03, plip(330 + 38 * (k % 5)), 0.17, pan)
-        mix.add(g["release"] + 0.11, plip(440 + 38 * (k % 5)), 0.10, pan)
     lastp = -9.0
     for (t, ci, x) in ev["spawn"]:
         if t - lastp < 0.13:
             continue
         lastp = t
-        mix.add(t + 0.02, plip(280 + 35 * PENT[ci % 5] / 2, 0.1), 0.09, (x - CX) / R * 0.6)
+        pass
     # finale: a slow, soft swell of air and a low tone while the circle fills up, then a deep round burst
     te = a.explode_at
     rl = PRESS + 1.0
@@ -1033,11 +1030,9 @@ def build_audio(a, total):
     mix.add(te - rl, lo.astype(np.float32), 0.14)
     mix.add(te, audio.thud(1.8, 115, 30), 0.95)
     mix.add(te, lowpass(audio.whoosh(1.5, False, seed=9).astype(np.float32), 1600.0), 0.32)
-    for j in range(7):
-        mix.add(te + 0.06 + 0.09 * j, plip(rng.uniform(300, 700), 0.14), 0.12, rng.uniform(-0.7, 0.7))
     out = mix.buf[: int(SR * total)]
     out = np.tanh(out * 1.15) / np.tanh(1.15)
-    out = np.stack([lowpass(out[:, 0].copy(), 9500.0), lowpass(out[:, 1].copy(), 9500.0)], 1)
+    out = np.stack([lowpass(out[:, 0].copy(), 5000.0), lowpass(out[:, 1].copy(), 5000.0)], 1)
     fade = int(SR * 0.5)
     out[-fade:] *= np.linspace(1, 0, fade)[:, None]
     out *= 0.34 / max(1e-6, np.abs(out).max())
@@ -1046,7 +1041,7 @@ def build_audio(a, total):
 
 SEED = 5
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
-VIDEO_ID = "16_full"
+VIDEO_ID = "17_bum"
 
 
 def main():
