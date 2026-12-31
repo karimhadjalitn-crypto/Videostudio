@@ -33,7 +33,7 @@ OMEGA = 2.4                     # rad/s, each arm (opposite directions)
 
 
 CRUSH_T = 0.34                  # press + melt time before the burst
-N0 = 7                          # balls at the start
+N0 = 22                          # balls at the start
 SOFT = 0.93                     # balls may overlap: they only push each other once closer than 80 % of a diameter
 COVER_FULL = 0.84               # share of the circle that must be covered before it counts as brim-full
 PRESS = 2.6                     # seconds of over-full pressure before everything bursts (machine keeps running)
@@ -74,10 +74,15 @@ class Arena:
         a = self.rng.uniform(0, 2 * math.pi); d = self.rng.uniform(0.55, 0.8) * R
         self._add(CX + d * math.cos(a), CY + d * math.sin(a), 0, self.rng.uniform(0, 2 * math.pi))
         self.born[0] = -1.0
-        for k in range(1, N0):                       # a handful of balls drifting around from the very first frame
-            for _ in range(60):
-                a = self.rng.uniform(0, 2 * math.pi); d = self.rng.uniform(0.18, 0.62) * R
-                x, y = CX + d * math.cos(a), CY + d * math.sin(a)
+        ux, uy, _ = self.lens_axis(0.0)
+        for k in range(1, N0):                       # many balls drifting around from the very first frame, some right in the pliers' mouth
+            for _ in range(80):
+                if k <= 9:
+                    dd = self.rng.uniform(70, 150); aa = math.atan2(uy, ux) + self.rng.uniform(-0.45, 0.45)
+                    x, y = CX + dd * math.cos(aa), CY + dd * math.sin(aa)
+                else:
+                    a = self.rng.uniform(0, 2 * math.pi); d = self.rng.uniform(0.18, 0.88) * R
+                    x, y = CX + d * math.cos(a), CY + d * math.sin(a)
                 if all(math.hypot(x - self.p[j, 0], y - self.p[j, 1]) > 2.4 * BR for j in range(self.n)):
                     break
             self._add(x, y, k % len(PALETTE), self.rng.uniform(0, 2 * math.pi))
@@ -389,7 +394,7 @@ class Arena:
         g["burst"] = self.pinch_point(self.t)
         k = len(g["members"])
         # every crush multiplies: k balls go in, 2-4x as many come out - the circle can only grow
-        mult = 2.6 if self.n < 60 else (2.0 if self.n < 150 else (1.55 if self.n < 260 else 1.35))
+        mult = 2.3 if self.n < 90 else (1.8 if self.n < 150 else (1.45 if self.n < 260 else 1.3))
         pending = sum(max(0, h.get("emit_left", 0)) for h in self.groups)
         room = max(0, HARD_CAP - self.n - pending - k)
         # never fewer out than in: k come back for sure, the multiplier on top only while there is room
@@ -922,75 +927,115 @@ def add_impacts(mix, a, rng):
             mix.add(t + 0.0083 * rng.random(), bank[(kind, int(c[j]), hq)], g, float(np.clip((x[j] - CX) / R * 0.8, -1, 1)))
 
 
+PENT = [0, 2, 4, 7, 9]
+
+
+def drop(f, tau, hard=0.5):
+    """one clean, round, calming tap: a pure low tone with a hint of body, smooth attack, soft decay"""
+    n = int(SR * (tau * 6 + 0.02))
+    t = np.arange(n) / SR
+    fi = f * (1 + 0.035 * np.exp(-t / 0.03))
+    ph = 2 * np.pi * np.cumsum(fi) / SR
+    x = np.sin(ph) + 0.30 * hard * np.sin(2 * ph) * np.exp(-t / (tau * 0.5)) + 0.05 * np.sin(3 * ph) * np.exp(-t / (tau * 0.25))
+    x *= (1 - np.exp(-t / 0.0018)) * np.exp(-t / tau)
+    return lowpass(x.astype(np.float32), 4200.0)
+
+
+def add_taps(mix, a, rng):
+    """one soft tap for the impacts - but never a wall of them: the loudest few per 60 ms are kept"""
+    bank = {}
+    base = {0: 220.0, 1: 330.0, 2: 294.0, 3: 494.0}          # wall / arm / gear / ball-on-ball
+    tau = {0: 0.055, 1: 0.075, 2: 0.06, 3: 0.04}
+    wk = {0: 1.0, 1: 1.25, 2: 1.0, 3: 0.55}
+    nt = np.array([h[0] for h in a.nh]); nn = np.array([h[1] for h in a.nh])
+    ev = []
+    for t, kind, sp, x, c in a.hits:
+        nnow = nn[min(len(nn) - 1, int(np.searchsorted(nt, t)))]
+        for j in range(len(sp)):
+            ev.append((t, kind, float(sp[j]), float(x[j]), int(c[j]), nnow))
+    ev.sort()
+    win = {}
+    for e in ev:
+        win.setdefault(int(e[0] / 0.06), []).append(e)
+    for w, es in win.items():
+        nnow = es[0][5]
+        keep = 3 if nnow < 120 else (2 if nnow < 300 else 1)
+        es = [e for e in es if e[2] > (35 if nnow < 200 else 70)]
+        es.sort(key=lambda e: -e[2] * wk[e[1]])
+        for t, kind, v, x, ci, _ in es[:keep]:
+            key = (kind, ci % 10)
+            if key not in bank:
+                bank[key] = drop(base[kind] * 2 ** (PENT[ci % 5] / 12.0), tau[kind], 0.5)
+            g = 0.55 * (0.18 + 0.82 * min(1.0, v / 300.0) ** 0.8) * wk[kind] ** 0.5
+            mix.add(t + 0.006 * rng.random(), bank[key], g, float(np.clip((x - CX) / R * 0.7, -1, 1)))
+
+
+def bwomp(dur=0.34, f0=170.0, f1=70.0):
+    """a soft, deep, round 'bwomp' - the press closing"""
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    f = f1 + (f0 - f1) * np.exp(-t / 0.07)
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.10) * (1 - np.exp(-t / 0.004))
+    return x.astype(np.float32)
+
+
+def plip(f, dur=0.12):
+    """a single gentle bubble: soft rising sine"""
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    fi = f * (1 + 0.55 * (1 - np.exp(-t / 0.02)))
+    x = np.sin(2 * np.pi * np.cumsum(fi) / SR) * np.exp(-t / 0.035) * (1 - np.exp(-t / 0.003))
+    return lowpass(x.astype(np.float32), 2400.0)
+
+
 def build_audio(a, total):
     rng = np.random.default_rng(5)
     mix = audio.Mix(total + 1)
     ev = a.events
-    add_impacts(mix, a, rng)
-    # a soft, warm 'breathing' bed that swells with the number of balls (ASMR room tone)
-    nt = np.array([h[0] for h in a.nh]); nn = np.array([h[1] for h in a.nh])
-    nb = int(SR * total)
-    tt = np.arange(nb) / SR
-    fill = np.interp(tt, nt, nn / CAP) ** 1.3
-    bed = lowpass(rng.standard_normal(nb).astype(np.float32), 380.0, 3) * 55.0
-    bed *= (0.5 + 0.5 * np.sin(2 * np.pi * 0.35 * tt)) * 0.5 + 0.5
-    mix.buf[:nb, 0] += bed * fill * 0.07
-    mix.buf[:nb, 1] += np.roll(bed, 2200) * fill * 0.07
-    last_sq = -9.0
+    add_taps(mix, a, rng)
+    last = -9.0
     for k, g in enumerate(a.groups):
-        if "burst" not in g:
+        if "burst" not in g or g["release"] - last < 0.28:        # one calm crush sound at a time
             continue
-        if g["release"] - last_sq < 0.09:               # in the crowded phase crushes come in swarms: one soft squish per 90 ms
-            continue
-        last_sq = g["release"]
+        last = g["release"]
         m = len(g["members"])
         x = g["burst"][0]
-        # pressure: a short rising squeak while the balls are pressed together
-        n = int(SR * CRUSH_T)
-        tt = np.arange(n) / SR
-        f = 300 * (1 + 2.5 * (tt / CRUSH_T) ** 2)
-        sq = np.sin(2 * np.pi * np.cumsum(f) / SR) * (tt / CRUSH_T) ** 2 * 0.25
-        mix.add(g["t0"], sq.astype(np.float32), 0.10 + 0.02 * min(m, 5), (x - CX) / R * 0.5)
-        mix.add(g["release"], squish_pop(0.34, k, 14 + 4 * min(m, 8)), 0.30 + 0.03 * min(m, 6), (x - CX) / R * 0.5)
-    for (t, ci, x) in thin(ev["spawn"], 0.04):
-        mix.add(t + 0.02, lowpass(pop(520 + 60 * ci), 4000.0), 0.12, (x - CX) / R * 0.6)
-    # finale: pressure riser + rumble, then the circle bursts
+        pan = (x - CX) / R * 0.5
+        mix.add(g["release"], bwomp(0.34, 150 + 5 * min(m, 8), 62), 0.50 + 0.03 * min(m, 6), pan)
+        mix.add(g["release"] + 0.03, plip(330 + 38 * (k % 5)), 0.17, pan)
+        mix.add(g["release"] + 0.11, plip(440 + 38 * (k % 5)), 0.10, pan)
+    lastp = -9.0
+    for (t, ci, x) in ev["spawn"]:
+        if t - lastp < 0.13:
+            continue
+        lastp = t
+        mix.add(t + 0.02, plip(280 + 35 * PENT[ci % 5] / 2, 0.1), 0.09, (x - CX) / R * 0.6)
+    # finale: a slow, soft swell of air and a low tone while the circle fills up, then a deep round burst
     te = a.explode_at
-    rl = PRESS + 1.2
-    sig = audio.shepard(rl, speed=0.45)
-    env = (np.arange(len(sig)) / len(sig)) ** 2
-    mix.add(te - rl, lowpass((sig * env).astype(np.float32), 3000.0), 0.20)
+    rl = PRESS + 1.0
     n = int(SR * rl)
-    nz = rng.standard_normal(n + 2000)
-    rum = np.convolve(nz, np.ones(400) / 400, mode="same")[:n] * 14
-    rum *= (np.arange(n) / n) ** 2 * (1 + 0.4 * np.sin(2 * np.pi * 9 * np.arange(n) / SR))
-    mix.add(te - rl, rum.astype(np.float32), 0.25)
-    mix.add(te, audio.thud(1.5, 210, 26), 1.3)
-    for j in range(4):
-        mix.add(te + 0.03 * j, squish_pop(0.7, 500 + j, 70), 0.55, (j - 1.5) * 0.4)
-    mix.add(te, audio.whoosh(1.4, False, seed=9), 0.7)
-    for j in range(14):
-        mix.add(te + 0.05 + 0.06 * j, bloop(rng.uniform(500, 1600), 0.1, 0.6, 0.03, 900 + j), 0.20, rng.uniform(-0.8, 0.8))
+    sw = lowpass(rng.standard_normal(n).astype(np.float32), 700.0, 2) * 40.0
+    swe = (np.arange(n) / n) ** 2
+    mix.add(te - rl, (sw * swe).astype(np.float32), 0.10)
+    tt = np.arange(n) / SR
+    lo = np.sin(2 * np.pi * np.cumsum(60 + 38 * (tt / rl) ** 1.5) / SR) * swe
+    mix.add(te - rl, lo.astype(np.float32), 0.14)
+    mix.add(te, audio.thud(1.8, 115, 30), 0.95)
+    mix.add(te, lowpass(audio.whoosh(1.5, False, seed=9).astype(np.float32), 1600.0), 0.32)
+    for j in range(7):
+        mix.add(te + 0.06 + 0.09 * j, plip(rng.uniform(300, 700), 0.14), 0.12, rng.uniform(-0.7, 0.7))
     out = mix.buf[: int(SR * total)]
-    out = np.tanh(out * 2.0) / np.tanh(2.0)
-    out = np.stack([lowpass(out[:, 0].copy(), 7500.0), lowpass(out[:, 1].copy(), 7500.0)], 1)    # take the last edge off: soft, ASMR
-    # gentle slow compressor: the quiet start comes up, the crowded finale does not shout
-    mono = np.abs(out).mean(1)
-    w = int(SR * 0.5)
-    cs = np.concatenate([[0.0], np.cumsum(mono)])
-    env = (cs[w:] - cs[:-w]) / w
-    env = np.concatenate([np.full(w // 2, env[0]), env, np.full(len(mono) - len(env) - w // 2, env[-1])])
-    gain = np.clip((0.035 / (env + 1e-5)) ** 0.6, 0.3, 3.0)
-    out = out * gain[:, None]
-    fade = int(SR * 0.4)
+    out = np.tanh(out * 1.15) / np.tanh(1.15)
+    out = np.stack([lowpass(out[:, 0].copy(), 6000.0), lowpass(out[:, 1].copy(), 6000.0)], 1)
+    fade = int(SR * 0.5)
     out[-fade:] *= np.linspace(1, 0, fade)[:, None]
-    out *= 0.5 / max(1e-6, np.abs(out).max())
+    out *= 0.34 / max(1e-6, np.abs(out).max())
     return out
 
 
 SEED = 3
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
-VIDEO_ID = "14_gummy_asmr"
+VIDEO_ID = "15_calm_asmr"
 
 
 def main():
